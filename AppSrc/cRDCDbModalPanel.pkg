@@ -28,6 +28,10 @@ Class cRDCDbModalPanel is a dbModalPanel
         Property Handle phoDialogCommandbar
         Property Handle phoModalPanelHandle (Self)
 
+        // DataFlex's default icon, from its Bitmaps folder (as RDCStatusPanel has it) - set after Private_Icon, which
+        // Set Icon also sets. An object's own Set Icon replaces it.
+        Set Icon to "Default.ico"
+
         On_Key kCancel Send Close_Panel
     End_Procedure
 
