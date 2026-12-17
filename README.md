@@ -35,6 +35,12 @@ buttons, splitter support, a tool panel docked as a CodeJock dialog bar that rem
 height (`cRDCCJToolPanel`) with the grid that shares its context menu (`cRDCCJToolPanelGrid`), and
 CodeJock menu items for changing colours, skins and text-edit options.
 
+## What is new in 1.0.23
+
+- The modal panels show DataFlex's default icon. `cRDCModalPanel` and `cRDCDbModalPanel` set `Icon` to `Default.ico`,
+  found in DataFlex's `Bitmaps` folder on a computer with DataFlex installed - elsewhere the program needs it in its
+  own `Bitmaps` folder, or embedded. A panel that sets its own icon is unchanged.
+
 ## What is new in 1.0.22
 
 - The lookup lists can be searched again. `cRDCDbCJGridPromptList` and `cRDCCJGridPromptList` switched off DataFlex's
@@ -255,7 +261,7 @@ CodeJock menu items for changing colours, skins and text-edit options.
 **DataFlex 26 and later** — add it as a package, with the version after a `#`:
 
 ```
-https://github.com/NilsSve/Library-RDCToolsLib.git/RDC-Windows-Sub-Classes-Library.sws#1.0.22
+https://github.com/NilsSve/Library-RDCToolsLib.git/RDC-Windows-Sub-Classes-Library.sws#1.0.23
 ```
 
 Each release has a version tag (`1.0.1`, `1.0.2`, ...), listed under Tags on GitHub. Pin a tag, not a
