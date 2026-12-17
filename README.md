@@ -38,8 +38,7 @@ CodeJock menu items for changing colours, skins and text-edit options.
 ## What is new in 1.0.23
 
 - The modal panels show DataFlex's default icon. `cRDCModalPanel` and `cRDCDbModalPanel` set `Icon` to `Default.ico`,
-  found in DataFlex's `Bitmaps` folder on a computer with DataFlex installed - elsewhere the program needs it in its
-  own `Bitmaps` folder, or embedded. A panel that sets its own icon is unchanged.
+  from DataFlex's `Bitmaps` folder. A panel that sets its own icon is unchanged.
 
 ## What is new in 1.0.22
 
