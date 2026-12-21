@@ -1,15 +1,15 @@
-[Properties]
-Version=26.0
-[WorkspacePaths]
-ConfigFile=.\Programs\Config.ws
-[Conditionals]
-Is$WebApp=False
-Is$Win64=True
-[Preferences]
-DefaultFormHeight=12
-[Libraries]
-Lib1=..\vwin32fh\StudioLibrary\vWin32fh-Library-DF26.0.sws
-Lib2=..\DFUnit\RDC-DFUnit-Library.sws
-[Projects]
-Project0=Dummy.src
-Project1=UnitTests.src
+{
+    "dependencies": [
+        "../vwin32fh/StudioLibrary/vWin32fh-Library-DF26.0.sws",
+        "../DFUnit/RDC-DFUnit-Library.sws"
+    ],
+    "description": "RDC Tools Library",
+    "df": 26.0,
+    "projects": [
+        "Dummy.src",
+        "UnitTests.src"
+    ],
+    "studio": {
+        "DefaultFormHeight": 12
+    }
+}
