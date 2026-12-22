@@ -35,6 +35,17 @@ buttons, splitter support, a tool panel docked as a CodeJock dialog bar that rem
 height (`cRDCCJToolPanel`) with the grid that shares its context menu (`cRDCCJToolPanelGrid`), and
 CodeJock menu items for changing colours, skins and text-edit options.
 
+## What is new in 1.0.24
+
+- The package file is renamed to `RDC-Tools-Library.sws`, so its name matches the repository, as the other RDC
+  libraries' names do. Until 1.0.23 it was `RDC-Windows-Sub-Classes-Library.sws`. The code is the same as in 1.0.23.
+- A workspace that moves to 1.0.24 must use the new name, and so must every library in it that asks for
+  RDCToolsLib: DUF 1.0.15 and RDCFlexTron 0.9.43 or later. To df-cli the two names are two different packages.
+- A workspace that stays on the old name must list RDCToolsLib 1.0.23 (or older) by its exact version, above DUF and
+  RDCFlexTron. Their older releases ask for the old name by range, and without that pin df-cli takes 1.0.24, finds no
+  file of that name in it and reports the workspace as BROKEN. A workspace whose lock file already holds 1.0.23 is
+  not affected.
+
 ## What is new in 1.0.23
 
 - The modal panels show DataFlex's default icon. `cRDCModalPanel` and `cRDCDbModalPanel` set `Icon` to `Default.ico`,
@@ -260,7 +271,7 @@ CodeJock menu items for changing colours, skins and text-edit options.
 **DataFlex 26 and later** — add it as a package, with the version after a `#`:
 
 ```
-https://github.com/NilsSve/Library-RDCToolsLib.git/RDC-Windows-Sub-Classes-Library.sws#1.0.23
+https://github.com/NilsSve/Library-RDCToolsLib.git/RDC-Tools-Library.sws#1.0.24
 ```
 
 Each release has a version tag (`1.0.1`, `1.0.2`, ...), listed under Tags on GitHub. Pin a tag, not a
@@ -269,8 +280,8 @@ commit, so df-cli would report "Incompatible ref". Without the `#` part the work
 your workspace also uses DUF or RDCFlexTron, list RDCToolsLib before them. A library of your own that
 uses RDCToolsLib asks for a range the same way, `"version": "^1.0.1"`.
 
-From 1.0.1 on, the package file has no DataFlex version in its name. Release 1.0.0 still has the old
-name, `RDC-Windows-Sub-Classes-Library-26.0.sws`.
+From 1.0.24 on, the package file is `RDC-Tools-Library.sws`. Releases 1.0.1 to 1.0.23 have the name
+`RDC-Windows-Sub-Classes-Library.sws`, and release 1.0.0 has `RDC-Windows-Sub-Classes-Library-26.0.sws`.
 
 **DataFlex 19.1, 20.1, 23, 24 and 25** — add the `RDCToolsLibLibrary` file of your version (`RDCToolsLibLibrary19.1.sws`,
 `20.1`, `23.0`, `24.0` or `25.0`) as a library in your workspace.
