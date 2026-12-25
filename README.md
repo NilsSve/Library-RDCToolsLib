@@ -35,6 +35,24 @@ buttons, splitter support, a tool panel docked as a CodeJock dialog bar that rem
 height (`cRDCCJToolPanel`) with the grid that shares its context menu (`cRDCCJToolPanelGrid`), and
 CodeJock menu items for changing colours, skins and text-edit options.
 
+## What is new in 1.0.25
+
+- `cRDCWinSuggestionMultiColumn.pkg` is removed. It was an edited copy of DataFlex's `WinSuggestion.pkg`, made before
+  DataFlex had a suggestion column for the CodeJock grids, and with DataFlex 26 its classes were never compiled: the
+  whole package is inside an `#IFNDEF ghoSuggestionTimer`, and `DFAllEnt.pkg` brings `WinSuggestion.pkg`, which
+  declares that variable. A program that Uses it uses DataFlex's `cDbCJGridColumnSuggestion` instead, or
+  `cRDCCJGridColumnSuggestion` for a `cCJGrid`.
+- The class `cDatabaseFunctions` is in a package of its own, `cDataBaseFunctionsClass.pkg`, which creates no object.
+  `cDataBaseFunctions.pkg` Uses it and `RDCStatusPanel.pkg`, and creates `oDatabaseFunctions`, as before.
+  `cDataBaseFunctions.h.pkg` no longer Uses `RDCStatusPanel.pkg`.
+- Fixed, found by the new unit tests: `cRDCExternalProgramResult` closes its pipe handles on every return, and a line
+  end split between two reads no longer gives an empty line; `cRDCFontDialog` releases its device context and rounds
+  points and pixels (10 points came back as 9); `cRDCCheckBoxGrid`'s `SelectedItems` and `Select_Toggling` work on
+  a grid of more than one column; `RDCWrapToolTipText` no longer loses a line; `cRDCReadDirValidationTable` releases
+  its channel when it has no path, and matches an extension list such as `*.pkg;*.inc`; `cRDCCJGridColumnSuggestion`
+  works in an empty grid; the database functions add a folder separator only when it is missing.
+- The unit tests are in `DFUnitTests`: 501 tests.
+
 ## What is new in 1.0.24
 
 - The package file is renamed to `RDC-Tools-Library.sws`, so its name matches the repository, as the other RDC
