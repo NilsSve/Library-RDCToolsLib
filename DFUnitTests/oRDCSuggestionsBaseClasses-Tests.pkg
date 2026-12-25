@@ -1,0 +1,121 @@
+﻿// oRDCSuggestionsBaseClasses-Tests.pkg - ShowSuggestion of the mixin cShowSuggestion: it lets FillData change the
+// suggestion, has DataFlex write it to the suggestion list, and then sets the font of the line just written.
+// The form is in a ModalPanel, as a data-aware form asks its panel for Static_Server_State; neither is ever paged.
+// ghoSuggestionList points at a plain object that notes what it is sent, so there is no window.
+Use DFUnit\Fixturing\Fixture.pkg
+Use Windows.pkg
+Use cRDCSuggestionsBaseClasses.pkg
+
+// Stands in for DataFlex's suggestion list. The text is kept with [ ] around what was added in bold; the log
+// holds what was sent, in order. The current line starts at 40 and is 13 long, whatever is asked of it.
+Class cSuggestionListRecorder is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Boolean pbBold False
+        Property String psText ""
+        Property String psLog ""
+        Property Integer piLineAsked 0
+    End_Procedure
+
+    Procedure AddToLog String sEntry
+        Set psLog to (psLog(Self) + sEntry + ";")
+    End_Procedure
+
+    Procedure AppendText String sText
+        If (pbBold(Self) and sText <> "") Begin
+            Move ("[" + sText + "]") to sText
+        End
+        Set psText to (psText(Self) + sText)
+        If (Right(psLog(Self), 5) <> "Text;") Begin
+            Send AddToLog "Text"
+        End
+    End_Procedure
+
+    Function FirstCharInLinePos Integer iLine Returns Integer
+        Set piLineAsked to iLine
+        Function_Return 40
+    End_Function
+
+    Function LineLength Integer iLine Returns Integer
+        Function_Return (If(iLine = piLineAsked(Self), 13, 0))
+    End_Function
+
+    Procedure SetSel Integer iFrom Integer iTo
+        Send AddToLog ("SetSel" * String(iFrom) * String(iTo))
+    End_Procedure
+
+    Procedure Set psTypeFace String sFace
+        Send AddToLog ("Font" * sFace)
+    End_Procedure
+
+    Procedure End_of_Line
+        Send AddToLog "End"
+    End_Procedure
+End_Class
+
+// A form that fills in the columns itself, as FillData is there for.
+Class cSuggestionFormFillDataProbe is a cRDCDbSuggestionFormNew
+    Procedure FillData tSuggestion ByRef SuggestionData String sSearch
+        Move (SuggestionData.aValues[0] + "     ") to SuggestionData.aValues[0]
+        Move ("searched" * sSearch) to SuggestionData.aValues[1]
+    End_Procedure
+End_Class
+
+Object oRDCSuggestionsBaseClasses_Tests is a cTestFixture
+    Set psTestFixtureName to "cShowSuggestion - one line of the suggestion list"
+
+    // Has hoForm show "Smith" for the search text "Sm", and gives the text and the log of the stand-in list.
+    Procedure ShowSmith Handle hoForm String ByRef sText String ByRef sLog
+        Handle hoList hoOldList
+        tSuggestion Suggestion
+
+        Move "Smith" to Suggestion.aValues[0]
+        Get Create (RefClass(cSuggestionListRecorder)) to hoList
+        Move ghoSuggestionList to hoOldList
+        Move hoList to ghoSuggestionList
+        Send ShowSuggestion of hoForm Suggestion "Sm"
+        Move hoOldList to ghoSuggestionList
+        Get psText of hoList to sText
+        Get psLog of hoList to sLog
+        Send Destroy of hoList
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ShowSuggestion_Writes_The_Line_Then_Sets_Its_Font
+        Handle hoPanel hoSubject
+        String sText sLog
+
+        Get Create (RefClass(ModalPanel)) to hoPanel
+        Get Create of hoPanel (RefClass(cRDCDbSuggestionFormNew)) to hoSubject
+        Send ShowSmith hoSubject (&sText) (&sLog)
+        Send Destroy of hoPanel
+        Send AssertSAreEqual "[Sm]ith" sText "The suggestion as it is, the text searched for in bold."
+        Send AssertSAreEqual "Text;SetSel 40 53;Font Cascadia Code;End;" sLog "The whole line is selected, gets the default font, and the cursor goes to its end."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ShowSuggestion_Uses_The_Font_Of_The_Form
+        Handle hoPanel hoSubject
+        String sText sLog
+
+        Get Create (RefClass(ModalPanel)) to hoPanel
+        Get Create of hoPanel (RefClass(cRDCDbSuggestionFormNew)) to hoSubject
+        Set psTypeFace of hoSubject to "Courier New"
+        Send ShowSmith hoSubject (&sText) (&sLog)
+        Send Destroy of hoPanel
+        Send AssertSAreEqual "Text;SetSel 40 53;Font Courier New;End;" sLog "The font set on the form."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ShowSuggestion_Shows_What_FillData_Made_Of_It
+        Handle hoPanel hoSubject
+        String sText sLog
+
+        Get Create (RefClass(ModalPanel)) to hoPanel
+        Get Create of hoPanel (RefClass(cSuggestionFormFillDataProbe)) to hoSubject
+        Send ShowSmith hoSubject (&sText) (&sLog)
+        Send Destroy of hoPanel
+        Send AssertSAreEqual "[Sm]ith      - searched Sm" sText "The padded first column, and the second one FillData added."
+    End_Procedure
+
+End_Object

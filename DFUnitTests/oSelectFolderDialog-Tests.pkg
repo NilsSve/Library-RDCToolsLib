@@ -1,0 +1,68 @@
+﻿// oSelectFolderDialog-Tests.pkg - cSelectFolderDialog's SelectFolder: what it asks the folder dialog, and what it
+// returns. The dialog never opens: the class under test has IsFolderSelected, which opens it, replaced.
+Use DFUnit\Fixturing\Fixture.pkg
+Use cSelectFolderDialog.pkg
+
+// Answers as the dialog would, and keeps what it was asked.
+Class cSfdTestDialog is a cSelectFolderDialog
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property String  psSfdAnswer ""         // the folder the user selects; "" is Cancel
+        Property String  psSfdAsked "not asked"
+    End_Procedure
+
+    // As the real one does, except that Cancel leaves the last folder: SelectFolder must not return that one.
+    Function IsFolderSelected Returns Boolean
+        String sAnswer
+
+        Set psSfdAsked to (psTitle(Self) + "|" + psInitialFolder(Self))
+        Get psSfdAnswer to sAnswer
+        If (sAnswer <> "") Begin
+            Set psSelectedFolder to sAnswer
+        End
+        Function_Return (sAnswer <> "")
+    End_Function
+End_Class
+
+Object oSelectFolderDialog_Tests is a cTestFixture
+    Set psTestFixtureName to "cSelectFolderDialog - the folder that was selected"
+
+    Property Handle phoSfdDialog 0
+
+    Procedure Setup
+        Handle ho
+        Get Create (RefClass(cSfdTestDialog)) to ho
+        Set phoSfdDialog to ho
+    End_Procedure
+
+    Procedure TearDown
+        Send Destroy of (phoSfdDialog(Self))
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_SelectFolder_Returns_The_Selected_Folder
+        String sFolder
+        Set psSfdAnswer of (phoSfdDialog(Self)) to "C:\WS\Data"
+        Get SelectFolder of (phoSfdDialog(Self)) "Where is it?" "C:\WS" to sFolder
+        Send AssertSAreEqual "C:\WS\Data" sFolder "The folder the user selected."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_SelectFolder_Hands_The_Title_And_The_First_Folder_To_The_Dialog
+        String sFolder
+        Get SelectFolder of (phoSfdDialog(Self)) "Where is it?" "C:\WS" to sFolder
+        Send AssertSAreEqual "Where is it?|C:\WS" (psSfdAsked(phoSfdDialog(Self))) "Both are set before the dialog opens."
+    End_Procedure
+
+    // The second time the user cancels: the folder of the first time must not come back.
+    { Published = True }
+    Procedure Test_SelectFolder_Cancel_Returns_Nothing
+        String sFolder
+        Set psSfdAnswer of (phoSfdDialog(Self)) to "C:\WS\Data"
+        Get SelectFolder of (phoSfdDialog(Self)) "Where is it?" "C:\WS" to sFolder
+        Set psSfdAnswer of (phoSfdDialog(Self)) to ""
+        Get SelectFolder of (phoSfdDialog(Self)) "Where is it?" "C:\WS" to sFolder
+        Send AssertSAreEqual "" sFolder "No folder, not the one from before."
+    End_Procedure
+
+End_Object

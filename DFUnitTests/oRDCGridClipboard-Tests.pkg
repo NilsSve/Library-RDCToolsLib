@@ -1,0 +1,361 @@
+﻿// oRDCGridClipboard-Tests.pkg - RDCGridSelectedRows, which rows are taken, and RDCGridRowsText: those rows as
+// text. The grid, its data source and the columns are stand-ins that answer the messages these send, so the test needs no window, and the
+// clipboard is not touched.
+Use DFUnit\Fixturing\Fixture.pkg
+Use cRDCGridClipboard.pkg
+Use seq_chnl.pkg
+
+Class cRDCGridTextTestSource is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Integer SelectedRow -1
+        Property tDataSourceRow[] DataSource
+    End_Procedure
+End_Class
+
+Class cRDCGridTextTestGrid is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Handle phoDataSource 0
+        Property Integer[] GetIndexesForSelectedRows
+    End_Procedure
+End_Class
+
+Class cRDCGridTextTestColumn is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Integer piColumnId 0
+    End_Procedure
+End_Class
+
+Object oRDCGridClipboard_Tests is a cTestFixture
+    Set psTestFixtureName to "cRDCGridClipboard - the rows of a grid as text"
+
+    Property Handle phoTestGrid 0
+    Property Handle phoTestSource 0
+
+    // Three rows of three values: a0 b0 c0, a1 b1 c1, a2 b2 c2. No row is selected, and there is no current row.
+    Procedure Setup
+        Handle hoGrid hoSource
+        tDataSourceRow[] TheData
+        Integer i
+
+        For i from 0 to 2
+            Move ("a" + String(i)) to TheData[i].sValue[0]
+            Move ("b" + String(i)) to TheData[i].sValue[1]
+            Move ("c" + String(i)) to TheData[i].sValue[2]
+        Loop
+        Get Create (RefClass(cRDCGridTextTestSource)) to hoSource
+        Set DataSource of hoSource to TheData
+        Get Create (RefClass(cRDCGridTextTestGrid)) to hoGrid
+        Set phoDataSource of hoGrid to hoSource
+        Set phoTestSource to hoSource
+        Set phoTestGrid to hoGrid
+    End_Procedure
+
+    Procedure TearDown
+        Handle ho
+
+        Get phoTestGrid to ho
+        If (ho <> 0) ;
+            Send Destroy of ho
+        Set phoTestGrid to 0
+        Get phoTestSource to ho
+        If (ho <> 0) ;
+            Send Destroy of ho
+        Set phoTestSource to 0
+    End_Procedure
+
+    Procedure SelectRows Integer iFirst Integer iSecond
+        Integer[] aiRows
+
+        Move iFirst to aiRows[0]
+        Move iSecond to aiRows[1]
+        Set GetIndexesForSelectedRows of (phoTestGrid(Self)) to aiRows
+    End_Procedure
+
+    // The text for the columns with these two ids, in that order.
+    Function TextOfColumns Integer iFirstId Integer iSecondId Returns String
+        Handle[] ahoColumns
+        String sText
+
+        Get Create (RefClass(cRDCGridTextTestColumn)) to ahoColumns[0]
+        Set piColumnId of ahoColumns[0] to iFirstId
+        Get Create (RefClass(cRDCGridTextTestColumn)) to ahoColumns[1]
+        Set piColumnId of ahoColumns[1] to iSecondId
+        Get RDCGridRowsText (phoTestGrid(Self)) ahoColumns to sText
+        Send Destroy of ahoColumns[0]
+        Send Destroy of ahoColumns[1]
+        Function_Return sText
+    End_Function
+
+    Function Tab Returns String
+        Function_Return (Character(9))
+    End_Function
+
+    Function LineEnd Returns String
+        Function_Return (Character(13) + Character(10))
+    End_Function
+
+    { Published = True }
+    Procedure Test_GridRowsText_No_Columns_Takes_Every_Value
+        Handle[] ahoColumns
+        String sText
+
+        Send SelectRows 0 2
+        Get RDCGridRowsText (phoTestGrid(Self)) ahoColumns to sText
+        Send AssertSAreEqual ("a0" + Tab(Self) + "b0" + Tab(Self) + "c0" + LineEnd(Self) + ;
+            "a2" + Tab(Self) + "b2" + Tab(Self) + "c2" + LineEnd(Self)) sText "The first and the last row."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_GridRowsText_The_Columns_In_The_Order_Given
+        String sText
+
+        Send SelectRows 0 1
+        Get TextOfColumns 2 0 to sText
+        Send AssertSAreEqual ("c0" + Tab(Self) + "a0" + LineEnd(Self) + "c1" + Tab(Self) + "a1" + LineEnd(Self)) sText ;
+            "The third column first, then the first one."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_GridRowsText_No_Selection_Takes_The_Current_Row
+        String sText
+
+        Set SelectedRow of (phoTestSource(Self)) to 1
+        Get TextOfColumns 0 1 to sText
+        Send AssertSAreEqual ("a1" + Tab(Self) + "b1" + LineEnd(Self)) sText "The current row alone."
+    End_Procedure
+
+    // Row 3 is one past the last, row -1 is none.
+    { Published = True }
+    Procedure Test_GridRowsText_Leaves_Out_Rows_The_Data_Does_Not_Have
+        String sText
+
+        Send SelectRows 2 3
+        Get TextOfColumns 0 1 to sText
+        Send AssertSAreEqual ("a2" + Tab(Self) + "b2" + LineEnd(Self)) sText "Row 3 is not there."
+        Send SelectRows -1 0
+        Get TextOfColumns 0 1 to sText
+        Send AssertSAreEqual ("a0" + Tab(Self) + "b0" + LineEnd(Self)) sText "Row -1 is not there."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_GridRowsText_Nothing_To_Take_Is_An_Empty_Text
+        String sText
+
+        Move "not set" to sText
+        Get TextOfColumns 0 1 to sText
+        Send AssertSAreEqual "" sText "No selection and no current row."
+        Set SelectedRow of (phoTestSource(Self)) to 1
+        Set phoDataSource of (phoTestGrid(Self)) to 0
+        Move "not set" to sText
+        Get TextOfColumns 0 1 to sText
+        Send AssertSAreEqual "" sText "A grid without a data source."
+    End_Procedure
+
+    // One column has no tab, before it or after it.
+    { Published = True }
+    Procedure Test_GridRowsText_One_Column_Has_No_Tab
+        Handle[] ahoColumns
+        String sText
+
+        Send SelectRows 0 2
+        Get Create (RefClass(cRDCGridTextTestColumn)) to ahoColumns[0]
+        Set piColumnId of ahoColumns[0] to 1
+        Get RDCGridRowsText (phoTestGrid(Self)) ahoColumns to sText
+        Send Destroy of ahoColumns[0]
+        Send AssertSAreEqual ("b0" + LineEnd(Self) + "b2" + LineEnd(Self)) sText "The second column alone."
+    End_Procedure
+
+    // An empty value keeps its place: the values after it stay in their own columns when the text is pasted.
+    { Published = True }
+    Procedure Test_GridRowsText_Empty_Values_Keep_Their_Tabs
+        Handle[] ahoColumns
+        tDataSourceRow[] TheData
+        String sAll sTwo
+
+        Move "" to TheData[0].sValue[0]
+        Move "" to TheData[0].sValue[1]
+        Move "c" to TheData[0].sValue[2]
+        Set DataSource of (phoTestSource(Self)) to TheData
+        Set SelectedRow of (phoTestSource(Self)) to 0
+        Get RDCGridRowsText (phoTestGrid(Self)) ahoColumns to sAll
+        Get TextOfColumns 0 1 to sTwo
+        Send AssertSAreEqual (Tab(Self) + Tab(Self) + "c" + LineEnd(Self)) sAll "Every value: two empty ones, then c."
+        Send AssertSAreEqual (Tab(Self) + LineEnd(Self)) sTwo "The two empty columns."
+    End_Procedure
+
+    // Rows need not have the same number of values. A row with none is an empty line.
+    { Published = True }
+    Procedure Test_GridRowsText_Every_Value_Of_Rows_Of_Different_Lengths
+        Handle[] ahoColumns
+        tDataSourceRow[] TheData
+        String sText
+
+        Move "a0" to TheData[0].sValue[0]
+        Move "b0" to TheData[0].sValue[1]
+        Move (ResizeArray(TheData, 2)) to TheData
+        Set DataSource of (phoTestSource(Self)) to TheData
+        Send SelectRows 0 1
+        Get RDCGridRowsText (phoTestGrid(Self)) ahoColumns to sText
+        Send AssertSAreEqual ("a0" + Tab(Self) + "b0" + LineEnd(Self) + LineEnd(Self)) sText "Two values, then none."
+    End_Procedure
+
+    // The grid says which rows, and in which order.
+    { Published = True }
+    Procedure Test_GridRowsText_The_Rows_In_The_Order_Of_The_Selection
+        String sText
+
+        Send SelectRows 2 0
+        Get TextOfColumns 0 1 to sText
+        Send AssertSAreEqual ("a2" + Tab(Self) + "b2" + LineEnd(Self) + "a0" + Tab(Self) + "b0" + LineEnd(Self)) sText "Row 2, then row 0."
+    End_Procedure
+
+    // A selection from before the data was taken away.
+    { Published = True }
+    Procedure Test_GridRowsText_A_Selection_Without_Any_Data
+        tDataSourceRow[] NoData
+        String sText
+
+        Set DataSource of (phoTestSource(Self)) to NoData
+        Send SelectRows 0 1
+        Move "not set" to sText
+        Get TextOfColumns 0 1 to sText
+        Send AssertSAreEqual "" sText "None of the selected rows is there, not even row 0."
+    End_Procedure
+
+    // *** RDCGridSelectedRows ***
+
+    // The rows' numbers in one text: "[2][0]", "" when there is none.
+    Function SelectedRowsText Returns String
+        Integer[] aiRows
+        Integer iItem
+        String sRows
+
+        Get RDCGridSelectedRows (phoTestGrid(Self)) to aiRows
+        For iItem from 0 to (SizeOfArray(aiRows) - 1)
+            Move (sRows + "[" + String(aiRows[iItem]) + "]") to sRows
+        Loop
+        Function_Return sRows
+    End_Function
+
+    // The current row does not count when there is a selection.
+    { Published = True }
+    Procedure Test_GridSelectedRows_The_Selection_Goes_Before_The_Current_Row
+        Set SelectedRow of (phoTestSource(Self)) to 1
+        Send SelectRows 2 0
+        Send AssertSAreEqual "[2][0]" (SelectedRowsText(Self)) "The two selected rows, in the grid's order, without row 1."
+    End_Procedure
+
+    // Row 0 is a row like any other; -1 is no row.
+    { Published = True }
+    Procedure Test_GridSelectedRows_No_Selection_Takes_The_Current_Row
+        Set SelectedRow of (phoTestSource(Self)) to 0
+        Send AssertSAreEqual "[0]" (SelectedRowsText(Self)) "The first row is the current one."
+        Set SelectedRow of (phoTestSource(Self)) to 2
+        Send AssertSAreEqual "[2]" (SelectedRowsText(Self)) "The last row is."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_GridSelectedRows_No_Selection_And_No_Current_Row
+        Set SelectedRow of (phoTestSource(Self)) to -1
+        Send AssertSAreEqual "" (SelectedRowsText(Self)) "No rows: not a row -1."
+    End_Procedure
+
+    // A grid that is not filled yet: its selection is not asked for.
+    { Published = True }
+    Procedure Test_GridSelectedRows_Without_A_Data_Source_There_Are_None
+        Send SelectRows 0 1
+        Set phoDataSource of (phoTestGrid(Self)) to 0
+        Send AssertSAreEqual "" (SelectedRowsText(Self)) "No rows, whatever the grid has selected."
+    End_Procedure
+
+End_Object
+
+Class cGcnTestSource is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Integer SelectedRow -1
+        Property tDataSourceRow[] DataSource
+    End_Procedure
+End_Class
+
+Class cGcnTestGrid is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Handle phoDataSource 0
+        Property Integer[] GetIndexesForSelectedRows
+    End_Procedure
+End_Class
+
+Object oRDCGridClipboard_Nothing_Tests is a cTestFixture
+    Set psTestFixtureName to "cRDCGridClipboard - when nothing is copied"
+
+    Property Handle phoGcnGrid 0
+    Property Handle phoGcnSource 0
+
+    // One row, "a0" and "b0". It is not selected, and it is not the current row.
+    Procedure Setup
+        Handle ho
+        tDataSourceRow[] TheData
+
+        Move "a0" to TheData[0].sValue[0]
+        Move "b0" to TheData[0].sValue[1]
+        Get Create (RefClass(cGcnTestSource)) to ho
+        Set DataSource of ho to TheData
+        Set phoGcnSource to ho
+        Get Create (RefClass(cGcnTestGrid)) to ho
+        Set phoDataSource of ho to (phoGcnSource(Self))
+        Set phoGcnGrid to ho
+    End_Procedure
+
+    Procedure TearDown
+        Send Destroy of (phoGcnGrid(Self))
+        Send Destroy of (phoGcnSource(Self))
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_RDCCopyGridRows_No_Row_To_Take
+        Handle[] ahoColumns
+        Integer iRows
+
+        Move 99 to iRows
+        Get RDCCopyGridRows (phoGcnGrid(Self)) ahoColumns to iRows
+        Send AssertIAreEqual 0 iRows "No row is selected, and there is no current row."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_RDCCopyGridRows_A_Grid_Without_Data
+        Handle[] ahoColumns
+        Integer iRows
+
+        Set phoDataSource of (phoGcnGrid(Self)) to 0
+        Move 99 to iRows
+        Get RDCCopyGridRows (phoGcnGrid(Self)) ahoColumns to iRows
+        Send AssertIAreEqual 0 iRows "The grid is not filled yet."
+    End_Procedure
+
+    // The test takes every channel there is, and gives them back before it checks.
+    { Published = True }
+    Procedure Test_RDCCopyGridRows_No_Free_Channel
+        Handle[] ahoColumns
+        Integer[] aiChannels
+        Integer iRows iCh iItem
+
+        Set SelectedRow of (phoGcnSource(Self)) to 0
+        Get Seq_New_Channel to iCh
+        While (iCh >= 0)
+            Move iCh to aiChannels[SizeOfArray(aiChannels)]
+            Get Seq_New_Channel to iCh
+        Loop
+        Move 99 to iRows
+        Get RDCCopyGridRows (phoGcnGrid(Self)) ahoColumns to iRows
+        For iItem from 0 to (SizeOfArray(aiChannels) - 1)
+            Send Seq_Release_Channel aiChannels[iItem]
+        Loop
+        Send Assert (SizeOfArray(aiChannels) > 0) "There were channels to take."
+        Send AssertIAreEqual 0 iRows "There is a row, but it was not copied: the caller is told so."
+    End_Procedure
+
+End_Object

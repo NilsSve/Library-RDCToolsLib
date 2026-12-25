@@ -1,0 +1,326 @@
+﻿// oRDCAutoCreateNewID-Tests.pkg - AutoCreateNewID: the highest number in a column plus one, put in the record buffer.
+// And GlobalAutoCreateNewID, the same without a data dictionary.
+//
+// The records are in a table of the test's own, in a folder of its own under TEMP, opened by its path: neither the
+// filelist nor the data of the workspace is touched.
+Use DFUnit\Fixturing\Fixture.pkg
+Use Windows.pkg
+Use Datadict.pkg
+Use vWin32fh.pkg
+Use cRDCAsyncProcess.pkg        // RDCRunProgramBounded - cmd.exe makes and removes the folder
+Use cRDCAutoCreateNewID.pkg
+
+External_Function UTNewId_GetCurrentProcessId "GetCurrentProcessId" Kernel32.dll Returns DWord
+
+// Stands in for the data dictionary the mixin is made for. Its Request_Entry_Update does what a data dictionary's does,
+// it moves what the user typed to the record buffer: a name, and a number that is not the new one.
+Class cNewIdTestDD is a cObject
+    Import_Class_Protocol cRDCAutoCreateNewIDMixin
+
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property String psNewIdAsked ""
+    End_Procedure
+
+    Procedure Request_Entry_Update Integer iFile Integer iMode
+        Set psNewIdAsked to (psNewIdAsked(Self) + "[" + String(iFile) + "," + String(iMode) + "]")
+        Set_Field_Value iFile 1 to 55
+        Set_Field_Value iFile 2 to "typed"
+    End_Procedure
+
+    // GlobalAutoCreateNewID, called from here: this object is the one that knows what was typed.
+    Function NewIdFromGlobal Integer iFile Integer iField Boolean bEntryUpdate Returns Integer
+        Integer iResult
+        Get GlobalAutoCreateNewID iFile iField bEntryUpdate to iResult
+        Function_Return iResult
+    End_Function
+End_Class
+
+Object oRDCAutoCreateNewID_Tests is a cTestFixture
+    Set psTestFixtureName to "AutoCreateNewID - the next number for a new record"
+
+    Property String  psNewIdFolder ""
+    Property Integer piNewIdFile 0      // 0: Setup could not make the table
+    Property Handle  phoNewIdSubject 0
+
+    // A table with a number, a name and a second number: index 1 is on the first number, index 2 on the second. No number twice.
+    Procedure NewIdMakeTable
+        Handle hTable
+        Integer iColumn iIndex
+
+        Move 0 to hTable
+        Structure_Start hTable "DATAFLEX"
+        Set_Attribute DF_FILE_PHYSICAL_NAME of hTable to (psNewIdFolder(Self) + "\UTNEWID")
+        Move 0 to iColumn
+        Create_Field hTable at iColumn
+        Set_Attribute DF_FIELD_NAME of hTable iColumn to "ID"
+        Set_Attribute DF_FIELD_TYPE of hTable iColumn to DF_BCD
+        Set_Attribute DF_FIELD_LENGTH of hTable iColumn to 6
+        Move 0 to iColumn
+        Create_Field hTable at iColumn
+        Set_Attribute DF_FIELD_NAME of hTable iColumn to "NAME"
+        Set_Attribute DF_FIELD_TYPE of hTable iColumn to DF_ASCII
+        Set_Attribute DF_FIELD_LENGTH of hTable iColumn to 30
+        Move 0 to iColumn
+        Create_Field hTable at iColumn
+        Set_Attribute DF_FIELD_NAME of hTable iColumn to "OTHER"
+        Set_Attribute DF_FIELD_TYPE of hTable iColumn to DF_BCD
+        Set_Attribute DF_FIELD_LENGTH of hTable iColumn to 6
+        Move 1 to iIndex
+        Create_Index hTable at iIndex
+        Set_Attribute DF_INDEX_NUMBER_SEGMENTS of hTable iIndex to 1
+        Set_Attribute DF_INDEX_SEGMENT_FIELD of hTable iIndex 1 to 1
+        Set_Attribute DF_FIELD_INDEX of hTable 1 to iIndex
+        Move 2 to iIndex
+        Create_Index hTable at iIndex
+        Set_Attribute DF_INDEX_NUMBER_SEGMENTS of hTable iIndex to 1
+        Set_Attribute DF_INDEX_SEGMENT_FIELD of hTable iIndex 1 to 3
+        Set_Attribute DF_FIELD_INDEX of hTable 3 to iIndex
+        Structure_End hTable DF_STRUCTEND_OPT_NONE "."
+    End_Procedure
+
+    // A new, empty table for each test, open under a number that no open table has.
+    Procedure Setup
+        Handle hoSubject hTable
+        String sFolder
+        Integer iVoid
+        Boolean bOpen
+
+        Set piNewIdFile to 0
+        Get Create (RefClass(cNewIdTestDD)) to hoSubject
+        Set phoNewIdSubject to hoSubject
+
+        Get vGetTempPath to sFolder
+        Get vFolderFormat sFolder to sFolder
+        Move (sFolder + "RDCNewIdTest" + String(UTNewId_GetCurrentProcessId())) to sFolder
+        Set psNewIdFolder to sFolder
+        Make_Directory sFolder
+        Send NewIdMakeTable
+        If (vFilePathExists(sFolder + "\UTNEWID.DAT")) Begin
+            Move 0 to hTable
+            Get_Attribute DF_FILE_NEXT_EMPTY of hTable to hTable
+            Open (sFolder + "\UTNEWID.DAT") as hTable
+            Get_Attribute DF_FILE_OPENED of hTable to bOpen
+            If (bOpen) Begin
+                Set piNewIdFile to hTable
+            End
+        End
+    End_Procedure
+
+    Procedure TearDown
+        Integer iFile iVoid
+        String sFolder
+
+        Get piNewIdFile to iFile
+        If (iFile <> 0) Begin
+            Close iFile
+            Set piNewIdFile to 0
+        End
+        Send Destroy of (phoNewIdSubject(Self))
+        Get psNewIdFolder to sFolder
+        If (Mid(sFolder, 1, 2) = ":" and sFolder contains "\RDCNewIdTest") Begin
+            Move (RDCRunProgramBounded("cmd.exe", ('/c rmdir /s /q "' + sFolder + '"'), ".", 30)) to iVoid
+        End
+    End_Procedure
+
+    // False, with a failed assert, when there is no table to test on.
+    Function NewIdReady Returns Boolean
+        If (piNewIdFile(Self) = 0) Begin
+            Send Assert False "Setup could not make the test's own table, so the method was not tried."
+        End
+        Function_Return (piNewIdFile(Self) <> 0)
+    End_Function
+
+    // Saves a record, and leaves it in the buffer.
+    Procedure NewIdAddRecord Integer iId Integer iOther
+        Integer iFile
+
+        Get piNewIdFile to iFile
+        Lock
+        Clear iFile
+        Set_Field_Value iFile 1 to iId
+        Set_Field_Value iFile 2 to ("record" * String(iId))
+        Set_Field_Value iFile 3 to iOther
+        SaveRecord iFile
+        Unlock
+    End_Procedure
+
+    // The record buffer in one text: "number,name,other".
+    Function NewIdBuffer Returns String
+        Integer iFile
+        String sId sName sOther
+
+        Get piNewIdFile to iFile
+        Get_Field_Value iFile 1 to sId
+        Get_Field_Value iFile 2 to sName
+        Get_Field_Value iFile 3 to sOther
+        Function_Return (Trim(sId) + "," + Trim(sName) + "," + Trim(sOther))
+    End_Function
+
+    // *** AutoCreateNewID ***
+
+    { Published = True }
+    Procedure Test_AutoCreateNewID_The_First_Record_Gets_One
+        Integer iResult
+
+        If (NewIdReady(Self)) Begin
+            Get AutoCreateNewID of (phoNewIdSubject(Self)) (piNewIdFile(Self)) 1 False to iResult
+            Send AssertIAreEqual 1 iResult "The table is empty."
+            Send AssertSAreEqual "1,,0" (NewIdBuffer(Self)) "The number is in the record buffer."
+        End
+    End_Procedure
+
+    // Not the number of records, and not the last one saved. The number that is free in between stays free.
+    { Published = True }
+    Procedure Test_AutoCreateNewID_One_More_Than_The_Highest
+        Integer iResult
+
+        If (NewIdReady(Self)) Begin
+            Send NewIdAddRecord 3 10
+            Send NewIdAddRecord 120 20
+            Send NewIdAddRecord 7 30
+            Get AutoCreateNewID of (phoNewIdSubject(Self)) (piNewIdFile(Self)) 1 False to iResult
+            Send AssertIAreEqual 121 iResult "After 120, though 7 was saved last."
+        End
+    End_Procedure
+
+    // Record 7 is in the buffer when the number is asked for: a save must make a new record, with nothing of the old one.
+    { Published = True }
+    Procedure Test_AutoCreateNewID_Leaves_Only_The_Number_In_The_Buffer
+        Integer iResult iStatus iFile
+
+        If (NewIdReady(Self)) Begin
+            Get piNewIdFile to iFile
+            Send NewIdAddRecord 7 70
+            Get AutoCreateNewID of (phoNewIdSubject(Self)) iFile 1 False to iResult
+            Get_Attribute DF_FILE_STATUS of iFile to iStatus
+            Send AssertSAreEqual "8,,0" (NewIdBuffer(Self)) "The name and the other number of record 7 are gone."
+            Send AssertIAreNotEqual DF_FILE_ACTIVE iStatus "The buffer is not record 7 any more."
+        End
+    End_Procedure
+
+    // The third column has index 2 and its own highest number.
+    { Published = True }
+    Procedure Test_AutoCreateNewID_Uses_The_Index_Of_The_Column
+        Integer iResult
+
+        If (NewIdReady(Self)) Begin
+            Send NewIdAddRecord 9 40
+            Send NewIdAddRecord 5 60
+            Get AutoCreateNewID of (phoNewIdSubject(Self)) (piNewIdFile(Self)) 3 False to iResult
+            Send AssertIAreEqual 61 iResult "One more than 60, which is not in the record with the highest ID."
+            Send AssertSAreEqual "0,,61" (NewIdBuffer(Self)) "In its own column."
+        End
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_AutoCreateNewID_Puts_What_Was_Typed_Back
+        Integer iResult iFile
+
+        If (NewIdReady(Self)) Begin
+            Get piNewIdFile to iFile
+            Send NewIdAddRecord 7 70
+            Get AutoCreateNewID of (phoNewIdSubject(Self)) iFile 1 True to iResult
+            Send AssertSAreEqual ("[" + String(iFile) + ",3]") (psNewIdAsked(phoNewIdSubject(Self))) "Asked once, for this table."
+            Send AssertIAreEqual 8 iResult "The new number."
+            Send AssertSAreEqual "8,typed,0" (NewIdBuffer(Self)) "The name that was typed, but not the number."
+        End
+    End_Procedure
+
+    // The comments in the package say the third parameter may be left out.
+    { Published = True }
+    Procedure Test_AutoCreateNewID_Without_The_Third_Parameter
+        Integer iResult
+
+        If (NewIdReady(Self)) Begin
+            Send NewIdAddRecord 7 70
+            Get AutoCreateNewID of (phoNewIdSubject(Self)) (piNewIdFile(Self)) 1 to iResult
+            Send AssertIAreEqual 8 iResult "The new number."
+            Send AssertSAreEqual "" (psNewIdAsked(phoNewIdSubject(Self))) "What was typed is not asked for."
+        End
+    End_Procedure
+
+    // *** GlobalAutoCreateNewID ***
+
+    { Published = True }
+    Procedure Test_GlobalAutoCreateNewID_One_More_Than_The_Highest
+        Integer iResult
+
+        If (NewIdReady(Self)) Begin
+            Send NewIdAddRecord 41 10
+            Get GlobalAutoCreateNewID (piNewIdFile(Self)) 1 False to iResult
+            Send AssertIAreEqual 42 iResult "The new number."
+            Send AssertSAreEqual "42,,0" (NewIdBuffer(Self)) "In the record buffer."
+        End
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_GlobalAutoCreateNewID_The_First_Record_Gets_One
+        Integer iResult
+
+        If (NewIdReady(Self)) Begin
+            Get GlobalAutoCreateNewID (piNewIdFile(Self)) 1 False to iResult
+            Send AssertIAreEqual 1 iResult "The table is empty."
+            Send AssertSAreEqual "1,,0" (NewIdBuffer(Self)) "The number is in the record buffer."
+        End
+    End_Procedure
+
+    // The comments in the package say the third parameter may be left out.
+    { Published = True }
+    Procedure Test_GlobalAutoCreateNewID_Without_The_Third_Parameter
+        Integer iResult
+
+        If (NewIdReady(Self)) Begin
+            Send NewIdAddRecord 41 10
+            Get GlobalAutoCreateNewID (piNewIdFile(Self)) 1 to iResult
+            Send AssertIAreEqual 42 iResult "The new number."
+            Send AssertSAreEqual "42,,0" (NewIdBuffer(Self)) "And nothing else in the record buffer."
+        End
+    End_Procedure
+
+    // Called with True from an object that has Request_Entry_Update, a data dictionary say: that object is asked.
+    { Published = True }
+    Procedure Test_GlobalAutoCreateNewID_Puts_What_Was_Typed_Back
+        Integer iResult iFile
+
+        If (NewIdReady(Self)) Begin
+            Get piNewIdFile to iFile
+            Send NewIdAddRecord 41 10
+            Get NewIdFromGlobal of (phoNewIdSubject(Self)) iFile 1 True to iResult
+            Send AssertSAreEqual ("[" + String(iFile) + ",3]") (psNewIdAsked(phoNewIdSubject(Self))) "Asked once, for this table."
+            Send AssertIAreEqual 42 iResult "The new number."
+            Send AssertSAreEqual "42,typed,0" (NewIdBuffer(Self)) "The name that was typed, but not the number."
+        End
+    End_Procedure
+
+    // It makes an object to do the work, and must take it away again.
+    { Published = True }
+    Procedure Test_GlobalAutoCreateNewID_Leaves_No_Object
+        Integer iResult iBefore iAfter
+        Handle hoCaller
+
+        If (NewIdReady(Self)) Begin
+            Get phoNewIdSubject to hoCaller
+            Get Child_Count of hoCaller to iBefore
+            Get NewIdFromGlobal of hoCaller (piNewIdFile(Self)) 1 False to iResult
+            Get Child_Count of hoCaller to iAfter
+            Send AssertIAreEqual 1 iResult "It did its work."
+            Send AssertIAreEqual iBefore iAfter "The objects in the one that called it."
+        End
+    End_Procedure
+
+    // The column is handed on: the third one has its own index and its own highest number.
+    { Published = True }
+    Procedure Test_GlobalAutoCreateNewID_Another_Column
+        Integer iResult
+
+        If (NewIdReady(Self)) Begin
+            Send NewIdAddRecord 9 40
+            Send NewIdAddRecord 5 60
+            Get GlobalAutoCreateNewID (piNewIdFile(Self)) 3 False to iResult
+            Send AssertIAreEqual 61 iResult "One more than 60, not than 9."
+            Send AssertSAreEqual "0,,61" (NewIdBuffer(Self)) "In its own column."
+        End
+    End_Procedure
+
+End_Object

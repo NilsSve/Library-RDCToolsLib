@@ -15,6 +15,7 @@
 
 // DFAllEnt first: the grid and menu packages under test need the data dictionary constants it brings.
 Use DFAllEnt.pkg
+Define DFUNIT_ENABLE_COVERAGE for 1
 Use DFUnit.pkg
 Use cRDCApplication.pkg
 

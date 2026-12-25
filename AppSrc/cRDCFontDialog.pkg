@@ -387,13 +387,16 @@ Class cRDCFontDialog is a cObject
         Move (WinAPI_GetDc (hOwner)) To hDc
         If (hDc <> 0) Begin
             Move (WinAPI_GetDeviceCaps (hDc, LOGPIXELSY)) To iLogPixelsY
+            // Given back at once: from here on hDc only tells whether there was one.
+            Move (ReleaseDC (hOwner, hDc)) To iResult
         End
 
         Get piHeight To ttLogFont.lfHeight
 
+        // Points to pixels, and back after the dialog, to the nearest whole number: cut off, 10 points came back as 9.
         If (ttLogFont.lfHeight > 0) Begin
             If (hDc <> 0) Begin
-                Move (((ttLogFont.lfHeight * iLogPixelsY) / 72) * -1) To ttLogFont.lfHeight
+                Move ((((ttLogFont.lfHeight * iLogPixelsY) + 36) / 72) * -1) To ttLogFont.lfHeight
             End
         End
 
@@ -591,7 +594,7 @@ Class cRDCFontDialog is a cObject
 
         If (ttLogFont.lfHeight < 0) Begin
             If (hDc <> 0) Begin
-                Move (((ttLogFont.lfHeight * -1) * 72) / iLogPixelsY) To ttLogFont.lfHeight
+                Move ((((ttLogFont.lfHeight * -1) * 72) + (iLogPixelsY / 2)) / iLogPixelsY) To ttLogFont.lfHeight
             End
         End
 

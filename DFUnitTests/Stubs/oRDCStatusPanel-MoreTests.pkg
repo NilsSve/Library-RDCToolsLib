@@ -1,0 +1,66 @@
+﻿// Unit test stubs for AppSrc\RDCStatusPanel.pkg, written by DFUnitTestBuilder 2026-12-25.
+// The methods in that file that no test calls, riskiest first. Fill in each TODO, and delete a stub that is
+// not worth a test. Once filled in, '4. Run tests' moves it to DFUnitTests - into the test file of its name there.
+// The expected values are placeholders (0, "", True, or Send Assert False): until each is filled in, a stub passes or fails by chance.
+// LEFT AS STUBS, and not in the test program, for the reason given in oRDCStatusPanel-Tests.pkg: RDCStatusPanel.pkg
+// declares an object, not a class, and a Use of it makes that the program's ghoStatusPanel (rule 11 of AGENTS.md).
+Use RDCStatusPanel.pkg
+
+Object oRDCStatusPanel_MoreTests is a cTestFixture
+
+    { Published = True }
+    Procedure Test_EnableCancelButton
+        Handle hoSubject
+        Boolean bEnable
+
+        // TODO: fill in this test, then delete the next two lines. Until then it calls nothing.
+        Send Skip "EnableCancelButton: TODO - not filled in yet"
+        Procedure_Return
+
+        Move 0 to hoSubject   // TODO: the object that declares EnableCancelButton
+        If (hoSubject = 0) Begin
+            Send Assert False "EnableCancelButton: TODO - point hoSubject at the object that declares it"
+            Procedure_Return
+        End
+        // TODO: give the parameters values, and set up what EnableCancelButton needs.
+        Send EnableCancelButton of hoSubject bEnable
+        Send Assert False "EnableCancelButton: TODO - check what it changed"
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Progress_Bar_Overall_Visible_State
+        Handle hoSubject
+        Boolean bResult
+
+        // TODO: fill in this test, then delete the next two lines. Until then it calls nothing.
+        Send Skip "Progress_Bar_Overall_Visible_State: TODO - not filled in yet"
+        Procedure_Return
+
+        Move 0 to hoSubject   // TODO: the object that declares Progress_Bar_Overall_Visible_State
+        If (hoSubject = 0) Begin
+            Send Assert False "Progress_Bar_Overall_Visible_State: TODO - point hoSubject at the object that declares it"
+            Procedure_Return
+        End
+        Get Progress_Bar_Overall_Visible_State of hoSubject to bResult
+        Send Assert (bResult = True) "Progress_Bar_Overall_Visible_State"   // TODO: True or False?
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Progress_Bar_Overall_Visible_State_2
+        Handle hoSubject
+        Boolean bResult
+
+        // TODO: fill in this test, then delete the next two lines. Until then it calls nothing.
+        Send Skip "Progress_Bar_Overall_Visible_State: TODO - not filled in yet"
+        Procedure_Return
+
+        Move 0 to hoSubject   // TODO: the object that declares Progress_Bar_Overall_Visible_State
+        If (hoSubject = 0) Begin
+            Send Assert False "Progress_Bar_Overall_Visible_State: TODO - point hoSubject at the object that declares it"
+            Procedure_Return
+        End
+        Get Progress_Bar_Overall_Visible_State of hoSubject to bResult
+        Send Assert (bResult = True) "Progress_Bar_Overall_Visible_State"   // TODO: True or False?
+    End_Procedure
+
+End_Object

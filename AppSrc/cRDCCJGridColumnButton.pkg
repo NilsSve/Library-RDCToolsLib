@@ -303,6 +303,7 @@ Procedure OnComMouseDown For cCJGrid Short llButton Short llShift Integer llx In
                 End
                 Else Begin
                     Send Destroy of hoItemControl
+                    Send Destroy of hoReportItemControls
                 End
             End
             Else Begin

@@ -1,0 +1,163 @@
+﻿// oRDCProjectIniFile-Tests.pkg - cRDCProjectIniFile: IniFileValue, a value read from the ini file of the program, and
+// written to it.
+//
+// The ini file is in a folder of its own under the temp folder, made for each test: the program's own is not touched.
+Use DFUnit\Fixturing\Fixture.pkg
+Use DFAllEnt.pkg
+Use vWin32fh.pkg
+Use seq_chnl.pkg
+Use cRDCProjectIniFile.pkg
+
+Object oRDCProjectIniFile_Tests is a cTestFixture
+    Set psTestFixtureName to "cRDCProjectIniFile - the values of the ini file"
+
+    Property Handle phoPifSubject 0
+    Property String psPifFolder ""
+
+    Function PifFile Returns String
+        Function_Return (psPifFolder(Self) + "\UTProject.ini")
+    End_Function
+
+    Procedure PifRemoveFiles
+        String sFolder sFile
+
+        Get psPifFolder to sFolder
+        Get PifFile to sFile
+        If (vFilePathExists(sFile)) Begin
+            EraseFile sFile
+        End
+        If (vFolderExists(sFolder)) Begin
+            Remove_Directory sFolder
+        End
+    End_Procedure
+
+    // The folder is given to the object without the \ at its end, as a program has it.
+    Procedure Setup
+        Handle ho
+        String sFolder
+
+        Get vGetTempPath to sFolder
+        Get vFolderFormat sFolder to sFolder
+        Set psPifFolder to (sFolder + "RDCProjectIniFileTest")
+        Send PifRemoveFiles
+        Make_Directory (psPifFolder(Self))
+        Get Create (RefClass(cRDCProjectIniFile)) to ho
+        Set psIniFilePath of ho to (psPifFolder(Self))
+        Set psIniFileName of ho to "UTProject.ini"
+        Set phoPifSubject to ho
+    End_Procedure
+
+    Procedure TearDown
+        Send Destroy of (phoPifSubject(Self))
+        Send PifRemoveFiles
+    End_Procedure
+
+    // Writes the ini file; sLines has a | between the lines.
+    Procedure PifWriteFile String sLines
+        String[] asLines
+        Integer iChannel iLine
+
+        Move (StrSplitToArray(sLines, "|")) to asLines
+        Get Seq_New_Channel to iChannel
+        Direct_Output channel iChannel (PifFile(Self))
+        For iLine from 0 to (SizeOfArray(asLines) - 1)
+            Writeln channel iChannel asLines[iLine]
+        Loop
+        Close_Output channel iChannel
+        Send Seq_Release_Channel iChannel
+    End_Procedure
+
+    // The lines of the ini file, with a | after each. Empty lines are left out.
+    Function PifReadFile Returns String
+        Integer iChannel
+        String sLine sLines
+
+        If (not(vFilePathExists(PifFile(Self)))) Begin
+            Function_Return "no file"
+        End
+        Get Seq_New_Channel to iChannel
+        Direct_Input channel iChannel (PifFile(Self))
+        Repeat
+            Readln channel iChannel sLine
+            If (sLine <> "") Begin
+                Move (sLines + sLine + "|") to sLines
+            End
+        Until (SeqEof)
+        Close_Input channel iChannel
+        Send Seq_Release_Channel iChannel
+        Function_Return sLines
+    End_Function
+
+    // *** Get IniFileValue ***
+
+    { Published = True }
+    Procedure Test_IniFileValue_Reads_The_Value_Of_Its_Section
+        String sFirst sSecond
+
+        Send PifWriteFile "[First]|Color=red|[Second]|Color=blue"
+        Get IniFileValue of (phoPifSubject(Self)) "First" "Color" "none" to sFirst
+        Get IniFileValue of (phoPifSubject(Self)) "Second" "Color" "none" to sSecond
+        Send AssertSAreEqual "red" sFirst "Color in the first section."
+        Send AssertSAreEqual "blue" sSecond "The same name in the second section."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_IniFileValue_The_Default_When_It_Is_Not_There
+        String sNoName sNoSection
+
+        Send PifWriteFile "[First]|Color=red"
+        Get IniFileValue of (phoPifSubject(Self)) "First" "Size" "large" to sNoName
+        Get IniFileValue of (phoPifSubject(Self)) "Second" "Color" "green" to sNoSection
+        Send AssertSAreEqual "large" sNoName "The section has no Size."
+        Send AssertSAreEqual "green" sNoSection "There is no such section."
+    End_Procedure
+
+    // As at the first start of a program.
+    { Published = True }
+    Procedure Test_IniFileValue_The_Default_Without_A_File
+        String sResult
+
+        Get IniFileValue of (phoPifSubject(Self)) "First" "Color" "green" to sResult
+        Send AssertSAreEqual "green" sResult "No file, and no error."
+        Send AssertSAreEqual "no file" (PifReadFile(Self)) "Reading does not make one."
+    End_Procedure
+
+    // The name of the file can change while the program runs: the object goes by psIniFileName each time.
+    { Published = True }
+    Procedure Test_IniFileValue_Goes_By_The_File_Name_Set_Last
+        String sOther sBack
+
+        Send PifWriteFile "[First]|Color=red"
+        Set psIniFileName of (phoPifSubject(Self)) to "UTOther.ini"
+        Get IniFileValue of (phoPifSubject(Self)) "First" "Color" "none" to sOther
+        Set psIniFileName of (phoPifSubject(Self)) to "UTProject.ini"
+        Get IniFileValue of (phoPifSubject(Self)) "First" "Color" "none" to sBack
+        Send AssertSAreEqual "none" sOther "UTOther.ini is not there."
+        Send AssertSAreEqual "red" sBack "And back in the first file."
+    End_Procedure
+
+    // *** Set IniFileValue ***
+
+    { Published = True }
+    Procedure Test_Set_IniFileValue_Makes_The_File
+        Set IniFileValue of (phoPifSubject(Self)) "First" "Color" to "red"
+        Send AssertSAreEqual "[First]|Color=red|" (PifReadFile(Self)) "In the folder and with the name the object was given."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Set_IniFileValue_Changes_That_Value_Only
+        Send PifWriteFile "[First]|Color=red|Size=large|[Second]|Color=blue"
+        Set IniFileValue of (phoPifSubject(Self)) "First" "Color" to "white"
+        Send AssertSAreEqual "[First]|Color=white|Size=large|[Second]|Color=blue|" (PifReadFile(Self)) "The rest of the file is as it was."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Set_IniFileValue_Is_Read_Back
+        String sResult
+
+        Set IniFileValue of (phoPifSubject(Self)) "First" "Path" to "C:\Shop\a=b.txt"
+        Get IniFileValue of (phoPifSubject(Self)) "First" "Path" "none" to sResult
+        Send AssertSAreEqual "C:\Shop\a=b.txt" sResult "Only the first = parts the name from the value."
+    End_Procedure
+
+End_Object

@@ -1,0 +1,566 @@
+﻿// oRDCCheckBoxGrid-Tests.pkg - cCheckBoxGrid in cRDCCheckBoxGrid.pkg: SelectItems, which sets, clears or inverts the
+// checkbox in the first column of every row.
+//
+// The grid is made in a ModalPanel, neither of them ever paged. It makes a context menu as it is created, and each item of
+// that asks the command bar system for a number: a stand-in answers here.
+Use DFUnit\Fixturing\Fixture.pkg
+Use DFAllEnt.pkg
+Use cCJCommandBarSystem.pkg
+// Declares cx_Select_All, cx_Select_None and cx_Select_Invert: cRDCCheckBoxGrid.pkg uses them, and does not Use this file.
+Use cRDCCJSelectionGrid.pkg
+Use cRDCCheckBoxGrid.pkg
+Use cRDCProjectIniFile.pkg
+
+// Gives out the numbers, in place of ghoCommandBars.
+Class cCheckBoxGridTestCommandBars is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Integer piLastId 1000
+    End_Procedure
+
+    Function AssignBarId Returns Integer
+        Set piLastId to (piLastId(Self) + 1)
+        Function_Return (piLastId(Self))
+    End_Function
+
+    Function AssignId Returns Integer
+        Set piLastId to (piLastId(Self) + 1)
+        Function_Return (piLastId(Self))
+    End_Function
+
+    // An item gives its number back as it is destroyed.
+    Procedure ReleaseId Integer iId
+    End_Procedure
+End_Class
+
+Object oRDCCheckBoxGrid_Tests is a cTestFixture
+    Set psTestFixtureName to "cCheckBoxGrid - selecting the checkboxes"
+
+    Property Handle phoCbgSavedCommandBars 0
+    Property Handle phoCbgCommandBars 0
+    Property Handle phoCbgPanel 0
+    Property Handle phoCbgGrid 0
+
+    Procedure Setup
+        Handle ho hoPanel
+
+        Set phoCbgSavedCommandBars to ghoCommandBars
+        Get Create (RefClass(cCheckBoxGridTestCommandBars)) to ho
+        Set phoCbgCommandBars to ho
+        Move ho to ghoCommandBars
+        Get Create (RefClass(ModalPanel)) to hoPanel
+        Set phoCbgPanel to hoPanel
+        Get Create of hoPanel (RefClass(cCheckBoxGrid)) to ho
+        Set phoCbgGrid to ho
+    End_Procedure
+
+    Procedure TearDown
+        Send Destroy of (phoCbgPanel(Self))
+        Set phoCbgPanel to 0
+        Set phoCbgGrid to 0
+        Move (phoCbgSavedCommandBars(Self)) to ghoCommandBars
+        Send Destroy of (phoCbgCommandBars(Self))
+        Set phoCbgCommandBars to 0
+    End_Procedure
+
+    // Fills the grid with rows of iColumns items. sStates has a 1 or a 0 for each item: selected or not.
+    Procedure CbgFill Integer iColumns String sStates
+        Handle hoGrid
+        Integer iItem
+
+        Get phoCbgGrid to hoGrid
+        Set Line_Width of hoGrid to iColumns 0
+        Set Select_Mode of hoGrid to Multi_Select
+        For iItem from 0 to (Length(sStates) - 1)
+            Send Add_Item of hoGrid 0 ("Item" * String(iItem))
+            Set Checkbox_Item_State of hoGrid item iItem to True
+            Set Select_State of hoGrid item iItem to (Mid(sStates, 1, iItem + 1) = "1")
+        Loop
+    End_Procedure
+
+    // The items of the grid now, a 1 or a 0 for each, as CbgFill takes them.
+    Function CbgStates Returns String
+        Handle hoGrid
+        Integer iItem iItems
+        Boolean bSelected
+        String sStates
+
+        Get phoCbgGrid to hoGrid
+        Get Item_Count of hoGrid to iItems
+        For iItem from 0 to (iItems - 1)
+            Get Select_State of hoGrid item iItem to bSelected
+            Move (sStates + If(bSelected, "1", "0")) to sStates
+        Loop
+        Function_Return sStates
+    End_Function
+
+    // Fills the grid, checks that it took the states, has SelectItems do iState, and compares.
+    Procedure AssertSelectItems Integer iColumns String sBefore Integer iState String sExpected String sWhy
+        Send CbgFill iColumns sBefore
+        Send AssertSAreEqual sBefore (CbgStates(Self)) "The grid before, as the test filled it."
+        Set SelectItems of (phoCbgGrid(Self)) to iState
+        Send AssertSAreEqual sExpected (CbgStates(Self)) sWhy
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_SelectItems_All_Selects_The_First_Column_Of_Every_Row
+        Send AssertSelectItems 3 "000100000" cx_Select_All "100100100" "Three rows of three: the other columns stay as they are."
+    End_Procedure
+
+    // The last item is selected too, in the second column: that is not a checkbox SelectItems looks after.
+    { Published = True }
+    Procedure Test_SelectItems_None_Clears_The_First_Column_Only
+        Send AssertSelectItems 3 "100000110" cx_Select_None "000000010" "The first column is cleared, the second one is not touched."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_SelectItems_Invert_Turns_Each_Row_Round
+        Send AssertSelectItems 3 "100000100" cx_Select_Invert "000100000" "Rows one and three off, row two on."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_SelectItems_Two_Columns
+        Send AssertSelectItems 2 "00100000" cx_Select_Invert "10001010" "Four rows of two."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_SelectItems_One_Column
+        Send AssertSelectItems 1 "0100" cx_Select_Invert "1011" "Every item is a checkbox."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_SelectItems_One_Row
+        Send AssertSelectItems 4 "0000" cx_Select_All "1000" "The first item of the only row."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_SelectItems_An_Empty_Grid
+        Send AssertSelectItems 3 "" cx_Select_All "" "No items, and no error."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_SelectItems_An_Unknown_State_Changes_Nothing
+        Send AssertSelectItems 2 "1000" 99 "1000" "Not one of the three: every row stays as it is."
+    End_Procedure
+
+    // *** The messages of the menu and the keys, each a SelectItems ***
+
+    { Published = True }
+    Procedure Test_SelectAll_SelectInvert_And_SelectNone
+        Send CbgFill 2 "0010"
+        Send SelectInvert of (phoCbgGrid(Self))
+        Send AssertSAreEqual "1000" (CbgStates(Self)) "SelectInvert."
+        Send SelectAll of (phoCbgGrid(Self))
+        Send AssertSAreEqual "1010" (CbgStates(Self)) "SelectAll."
+        Send SelectNone of (phoCbgGrid(Self))
+        Send AssertSAreEqual "0000" (CbgStates(Self)) "SelectNone."
+    End_Procedure
+
+End_Object
+
+Class cCbtTestCommandBars is a cObject
+    Function AssignBarId Returns Integer
+        Function_Return 1001
+    End_Function
+
+    Function AssignId Returns Integer
+        Function_Return 1002
+    End_Function
+
+    // An item gives its number back as it is destroyed.
+    Procedure ReleaseId Integer iId
+    End_Procedure
+End_Class
+
+Object oRDCCheckBoxGrid_Toggle_Tests is a cTestFixture
+    Set psTestFixtureName to "cCheckBoxGrid - the checked rows, and checking one"
+
+    Property Handle phoCbtSavedCommandBars 0
+    Property Handle phoCbtCommandBars 0
+    Property Handle phoCbtPanel 0
+    Property Handle phoCbtGrid 0
+
+    Procedure Setup
+        Handle ho hoPanel
+
+        Set phoCbtSavedCommandBars to ghoCommandBars
+        Get Create (RefClass(cCbtTestCommandBars)) to ho
+        Set phoCbtCommandBars to ho
+        Move ho to ghoCommandBars
+        Get Create (RefClass(ModalPanel)) to hoPanel
+        Set phoCbtPanel to hoPanel
+        Get Create of hoPanel (RefClass(cCheckBoxGrid)) to ho
+        Set phoCbtGrid to ho
+    End_Procedure
+
+    Procedure TearDown
+        Send Destroy of (phoCbtPanel(Self))
+        Move (phoCbtSavedCommandBars(Self)) to ghoCommandBars
+        Send Destroy of (phoCbtCommandBars(Self))
+    End_Procedure
+
+    // Fills the grid with rows of iColumns items, "Item 0" and on. sStates has a 1 or a 0 for each: checked or not.
+    Procedure CbtFill Integer iColumns String sStates
+        Handle hoGrid
+        Integer iItem
+
+        Get phoCbtGrid to hoGrid
+        Set Line_Width of hoGrid to iColumns 0
+        Set Select_Mode of hoGrid to Multi_Select
+        For iItem from 0 to (Length(sStates) - 1)
+            Send Add_Item of hoGrid 0 ("Item" * String(iItem))
+            Set Checkbox_Item_State of hoGrid item iItem to True
+            Set Select_State of hoGrid item iItem to (Mid(sStates, 1, iItem + 1) = "1")
+        Loop
+    End_Procedure
+
+    // The items of the grid now, a 1 or a 0 for each, as CbtFill takes them.
+    Function CbtStates Returns String
+        Handle hoGrid
+        Integer iItem iItems
+        Boolean bSelected
+        String sStates
+
+        Get phoCbtGrid to hoGrid
+        Get Item_Count of hoGrid to iItems
+        For iItem from 0 to (iItems - 1)
+            Get Select_State of hoGrid item iItem to bSelected
+            Move (sStates + If(bSelected, "1", "0")) to sStates
+        Loop
+        Function_Return sStates
+    End_Function
+
+    // *** SelectedItems ***
+
+    Function CbtSelected Returns String
+        String[] asItems
+        Get SelectedItems of (phoCbtGrid(Self)) to asItems
+        Function_Return (StrJoinFromArray(asItems, ";"))
+    End_Function
+
+    { Published = True }
+    Procedure Test_SelectedItems_The_Names_Of_The_Checked_Rows
+        String sResult
+        Send CbtFill 2 "10001010"
+        Get CbtSelected to sResult
+        Send AssertSAreEqual "Item 1;Item 5;Item 7" sResult "Rows one, three and four: the text beside each checkbox."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_SelectedItems_No_Row_Is_Checked
+        String sResult
+        Send CbtFill 2 "0000"
+        Get CbtSelected to sResult
+        Send AssertSAreEqual "" sResult "No names."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_SelectedItems_An_Empty_Grid
+        String sResult
+        Send CbtFill 2 ""
+        Get CbtSelected to sResult
+        Send AssertSAreEqual "" sResult "No names, and no error."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_SelectedItems_Three_Columns
+        String sResult
+        Send CbtFill 3 "100100100"
+        Get CbtSelected to sResult
+        Send AssertSAreEqual "Item 1;Item 4;Item 7" sResult "All three rows are checked: the text beside each checkbox."
+    End_Procedure
+
+    // *** Select_Toggling ***
+
+    { Published = True }
+    Procedure Test_Select_Toggling_On_The_Checkbox
+        Send CbtFill 3 "000000000"
+        Send Select_Toggling of (phoCbtGrid(Self)) 3 True
+        Send AssertSAreEqual "000100000" (CbtStates(Self)) "The second row is checked."
+        Send Select_Toggling of (phoCbtGrid(Self)) 3 False
+        Send AssertSAreEqual "000000000" (CbtStates(Self)) "And cleared again."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Select_Toggling_Elsewhere_In_The_Row_Is_For_Its_Checkbox
+        Send CbtFill 3 "000000000"
+        Send Select_Toggling of (phoCbtGrid(Self)) 5 True
+        Send AssertSAreEqual "000100000" (CbtStates(Self)) "The last item of the second row checks the first one."
+    End_Procedure
+
+    // The space bar sends CURRENT for the item.
+    { Published = True }
+    Procedure Test_Select_Toggling_The_Current_Item
+        Send CbtFill 3 "000000000"
+        Set Current_Item of (phoCbtGrid(Self)) to 7
+        Send Select_Toggling of (phoCbtGrid(Self)) CURRENT True
+        Send AssertSAreEqual "000000100" (CbtStates(Self)) "The third row, where the user is."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Select_Toggling_Without_A_Checkbox_Column
+        Send CbtFill 3 "000000000"
+        Set piCheckBoxColumn of (phoCbtGrid(Self)) to -1
+        Send Select_Toggling of (phoCbtGrid(Self)) 3 True
+        Send AssertSAreEqual "000000000" (CbtStates(Self)) "Nothing is checked."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Select_Toggling_The_Checkbox_In_Another_Column
+        Send CbtFill 3 "000000000"
+        Set piCheckBoxColumn of (phoCbtGrid(Self)) to 1
+        Send Select_Toggling of (phoCbtGrid(Self)) 4 True
+        Send AssertSAreEqual "000010000" (CbtStates(Self)) "The middle item of the second row is the checkbox."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Select_Toggling_Beside_The_Checkbox_In_Another_Column
+        Send CbtFill 3 "000000000"
+        Set piCheckBoxColumn of (phoCbtGrid(Self)) to 1
+        Send Select_Toggling of (phoCbtGrid(Self)) 5 True
+        Send AssertSAreEqual "000010000" (CbtStates(Self)) "The last item of the second row checks the middle one."
+    End_Procedure
+
+    // *** ToggleCurrentItem ***
+
+    { Published = True }
+    Procedure Test_ToggleCurrentItem_Turns_The_Row_Round
+        Send CbtFill 3 "000000100"
+        Set Current_Item of (phoCbtGrid(Self)) to 3
+        Send ToggleCurrentItem of (phoCbtGrid(Self))
+        Send AssertSAreEqual "000100100" (CbtStates(Self)) "The second row is checked, the third one stays."
+        Send ToggleCurrentItem of (phoCbtGrid(Self))
+        Send AssertSAreEqual "000000100" (CbtStates(Self)) "And cleared again."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ToggleCurrentItem_From_The_Last_Column
+        Send CbtFill 3 "000000000"
+        Set Current_Item of (phoCbtGrid(Self)) to 5
+        Send ToggleCurrentItem of (phoCbtGrid(Self))
+        Send AssertSAreEqual "000100000" (CbtStates(Self)) "The checkbox of the second row, not the item the user is on."
+    End_Procedure
+
+End_Object
+
+Class cDfgTestCommandBars is a cObject
+    Function AssignBarId Returns Integer
+        Function_Return 1001
+    End_Function
+
+    Function AssignId Returns Integer
+        Function_Return 1002
+    End_Function
+
+    // An item gives its number back as it is destroyed.
+    Procedure ReleaseId Integer iId
+    End_Procedure
+End_Class
+
+// The ini file. A value that is empty here is not in the file: the default comes back.
+Class cDfgTestIniFile is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property String psDfgHighlight ""
+        Property String psDfgColor ""
+    End_Procedure
+
+    Function IniFileValue String sSection String sName String sDefault Returns String
+        String sValue
+
+        If (sSection = "Settings" and sName = "Use Highlight Row State") Begin
+            Get psDfgHighlight to sValue
+        End
+        If (sSection = "Settings" and sName = "Highlight Row Color") Begin
+            Get psDfgColor to sValue
+        End
+        If (sValue = "") Begin
+            Move sDefault to sValue
+        End
+        Function_Return sValue
+    End_Function
+End_Class
+
+Object oRDCCheckBoxGrid_Fill_Tests is a cTestFixture
+    Set psTestFixtureName to "cCheckBoxGrid - emptying the grid and the color of its row"
+
+    Property Handle phoDfgSavedCommandBars 0
+    Property Handle phoDfgSavedIniFile 0
+    Property Handle phoDfgCommandBars 0
+    Property Handle phoDfgIniFile 0
+    Property Handle phoDfgPanel 0
+    Property Handle phoDfgGrid 0
+
+    // A grid with two rows of two items.
+    Procedure Setup
+        Handle ho hoPanel
+        Integer iItem
+
+        Set phoDfgSavedCommandBars to ghoCommandBars
+        Set phoDfgSavedIniFile to ghoProjectIniFile
+        Get Create (RefClass(cDfgTestCommandBars)) to ho
+        Set phoDfgCommandBars to ho
+        Move ho to ghoCommandBars
+        Get Create (RefClass(cDfgTestIniFile)) to ho
+        Set phoDfgIniFile to ho
+        Move ho to ghoProjectIniFile
+        Get Create (RefClass(ModalPanel)) to hoPanel
+        Set phoDfgPanel to hoPanel
+        Get Create of hoPanel (RefClass(cCheckBoxGrid)) to ho
+        Set phoDfgGrid to ho
+        Set Line_Width of ho to 2 0
+        For iItem from 1 to 4
+            Send Add_Item of ho 0 ("Item" * String(iItem))
+        Loop
+    End_Procedure
+
+    Procedure TearDown
+        Send Destroy of (phoDfgPanel(Self))
+        Move (phoDfgSavedCommandBars(Self)) to ghoCommandBars
+        Move (phoDfgSavedIniFile(Self)) to ghoProjectIniFile
+        Send Destroy of (phoDfgCommandBars(Self))
+        Send Destroy of (phoDfgIniFile(Self))
+    End_Procedure
+
+    // Has DoFillGrid work with these two values of the ini file, and checks the row and the cell the user is on.
+    Procedure AssertDfgColors String sHighlight String sColor Boolean bHighlight Integer iColor String sWhy
+        Handle hoGrid
+        Boolean bResult
+        Integer iRowColor iCellColor
+
+        Get phoDfgGrid to hoGrid
+        Set psDfgHighlight of (phoDfgIniFile(Self)) to sHighlight
+        Set psDfgColor of (phoDfgIniFile(Self)) to sColor
+        // Neither is what DoFillGrid is to make of it.
+        Set Highlight_Row_State of hoGrid to (not(bHighlight))
+        Set CurrentRowColor of hoGrid to clFuchsia
+        Set CurrentCellColor of hoGrid to clFuchsia
+        Send DoFillGrid of hoGrid
+        Get Highlight_Row_State of hoGrid to bResult
+        Get CurrentRowColor of hoGrid to iRowColor
+        Get CurrentCellColor of hoGrid to iCellColor
+        Send AssertIAreEqual bHighlight bResult ("Highlight_Row_State." * sWhy)
+        Send AssertIAreEqual iColor iRowColor ("CurrentRowColor." * sWhy)
+        Send AssertIAreEqual iColor iCellColor ("CurrentCellColor." * sWhy)
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_DoFillGrid_Empties_The_Grid
+        Send AssertIAreEqual 4 (Item_Count(phoDfgGrid(Self))) "Filled by the test."
+        Send DoFillGrid of (phoDfgGrid(Self))
+        Send AssertIAreEqual 0 (Item_Count(phoDfgGrid(Self))) "The class itself puts nothing back: that is for the program."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_DoFillGrid_The_Color_Of_The_Ini_File
+        Send AssertDfgColors "Yes" (String(clYellow)) True clYellow "Highlighting on, in yellow."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_DoFillGrid_Nothing_In_The_Ini_File_Is_Aqua
+        Send AssertDfgColors "" "" True clAqua "The defaults: on, in aqua."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_DoFillGrid_The_Default_Color_Is_Aqua
+        Send AssertDfgColors "Yes" (String(clDefault)) True clAqua "clDefault is no color to paint with."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_DoFillGrid_Without_Highlighting_The_Row_Is_White
+        Send AssertDfgColors "No" (String(clYellow)) False clWhite "Off: the yellow does not count."
+    End_Procedure
+
+End_Object
+
+Class cCbmTestCommandBars is a cObject
+    Function AssignId Returns Integer
+        Function_Return 1001
+    End_Function
+
+    Procedure ReleaseId Integer iId
+    End_Procedure
+End_Class
+
+// In place of the grid: notes the messages of the menu.
+Class cCbmTestGrid is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property String psCbmLog ""
+    End_Procedure
+
+    Procedure CbmPlain
+        Set psCbmLog to (psCbmLog(Self) + "[plain " + String(num_arguments) + "]")
+    End_Procedure
+
+    Procedure CbmWithItem Handle hoMenuItem
+        Set psCbmLog to (psCbmLog(Self) + "[item " + String(hoMenuItem) + "]")
+    End_Procedure
+End_Class
+
+Object oRDCCheckBoxGrid_MenuItem_Tests is a cTestFixture
+    Set psTestFixtureName to "cCJCheckBoxGridMenuItem - what a menu item does"
+
+    Property Handle phoCbmCommandBars 0
+    Property Handle phoCbmGrid 0
+    Property Handle phoCbmMenuItem 0
+
+    // A menu item asks its parent, here the fixture, for its command bar system.
+    Function CommandBarSystemObject Returns Handle
+        Function_Return (phoCbmCommandBars(Self))
+    End_Function
+
+    Procedure Setup
+        Handle ho
+
+        Get Create (RefClass(cCbmTestCommandBars)) to ho
+        Set phoCbmCommandBars to ho
+        Get Create (RefClass(cCbmTestGrid)) to ho
+        Set phoCbmGrid to ho
+        Get Create (RefClass(cCJCheckBoxGridMenuItem)) to ho
+        Set phoCbmMenuItem to ho
+    End_Procedure
+
+    Procedure TearDown
+        Send Destroy of (phoCbmMenuItem(Self))
+        Send Destroy of (phoCbmGrid(Self))
+        Send Destroy of (phoCbmCommandBars(Self))
+    End_Procedure
+
+    // OnExecute of the menu item. Gives what the stand-in grid was sent.
+    Function CbmExecute Returns String
+        Variant vNothing
+
+        Send OnExecute of (phoCbmMenuItem(Self)) vNothing
+        Function_Return (psCbmLog(phoCbmGrid(Self)))
+    End_Function
+
+    { Published = True }
+    Procedure Test_OnExecute_Sends_The_Message_To_Its_Destination
+        String sLog
+        Set phmMessage of (phoCbmMenuItem(Self)) to msg_CbmPlain
+        Set phoDestination of (phoCbmMenuItem(Self)) to (phoCbmGrid(Self))
+        Get CbmExecute to sLog
+        Send AssertSAreEqual "[plain 0]" sLog "Once, without an argument."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_OnExecute_Hands_Over_The_Menu_Item
+        String sLog
+        Set phmMessage of (phoCbmMenuItem(Self)) to msg_CbmWithItem
+        Set phoDestination of (phoCbmMenuItem(Self)) to (phoCbmGrid(Self))
+        Set phoMenuItem of (phoCbmMenuItem(Self)) to 4711
+        Get CbmExecute to sLog
+        Send AssertSAreEqual "[item 4711]" sLog "phoMenuItem is the argument, when it is set."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_OnExecute_Without_A_Message_Nothing_Is_Sent
+        String sLog
+        Set phoDestination of (phoCbmMenuItem(Self)) to (phoCbmGrid(Self))
+        Set phoMenuItem of (phoCbmMenuItem(Self)) to 4711
+        Get CbmExecute to sLog
+        Send AssertSAreEqual "" sLog "Nothing, and no error."
+    End_Procedure
+
+End_Object

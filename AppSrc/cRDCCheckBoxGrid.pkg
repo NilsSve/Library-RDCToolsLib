@@ -203,10 +203,11 @@ Class cCheckBoxGrid is a Grid
     Function SelectedItems Returns String[]
         String[] sFilesArray
         String sFileName
-        Integer i iItems iIndex
+        Integer i iItems iCols iIndex
         Boolean bChecked
 
         Move 0 to iIndex
+        Get Line_Size  to iCols
         Get Item_Count to iItems
         Decrement iItems
         For i from 0 to iItems
@@ -216,7 +217,7 @@ Class cCheckBoxGrid is a Grid
                 Move sFileName to sFilesArray[iIndex]
                 Increment iIndex
             End
-            Increment i
+            Move (i + iCols - 1) to i
         Loop
 
         Function_Return sFilesArray
@@ -238,7 +239,7 @@ Class cCheckBoxGrid is a Grid
                 Forward Send Select_Toggling iItem bState
             End
             Else Begin
-                Forward Send Select_Toggling (Integer(iItem / iColumns) * iColumns) bState
+                Forward Send Select_Toggling ((Integer(iItem / iColumns) * iColumns) + iCheckboxColumn) bState
             End
         End
     End_Procedure

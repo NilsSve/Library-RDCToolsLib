@@ -129,7 +129,6 @@ Use cRDCTextBoxLineControl.pkg
 Use cRDCTextbox.pkg
 Use cRDCTooltipController.pkg
 Use cRDCView.pkg
-Use cRDCWinSuggestionMultiColumn.pkg
 Use cSelectFolderDialog.pkg
 Use cSkinComboBoxCJMenuItem.pkg
 

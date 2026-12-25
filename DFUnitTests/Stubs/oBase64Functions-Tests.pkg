@@ -1,0 +1,51 @@
+﻿// Unit test stubs for AppSrc\Base64Functions.pkg, written by DFUnitTestBuilder 2026-12-25.
+// The methods in that file that no test calls, riskiest first. Fill in each TODO, and delete a stub that is
+// not worth a test. Once filled in, '4. Run tests' moves it to DFUnitTests - into the test file of its name there.
+// The expected values are placeholders (0, "", True, or Send Assert False): until each is filled in, a stub passes or fails by chance.
+// LEFT AS STUBS, and not in the test program: Base64Functions.pkg declares the object _oBase64Functions, not a class. A Use
+// of it would add that object to the test program (rule 11 of AGENTS.md), and there is no class to test the two through.
+Use Base64Functions.pkg
+
+Object oBase64Functions_Tests is a cTestFixture
+
+    { Published = True }
+    Procedure Test_EncodeString
+        Handle hoSubject
+        String sValue
+        String sResult
+
+        // TODO: fill in this test, then delete the next two lines. Until then it calls nothing.
+        Send Skip "EncodeString: TODO - not filled in yet"
+        Procedure_Return
+
+        Move 0 to hoSubject   // TODO: the object that declares EncodeString
+        If (hoSubject = 0) Begin
+            Send Assert False "EncodeString: TODO - point hoSubject at the object that declares it"
+            Procedure_Return
+        End
+        // TODO: give the parameters values, and set up what EncodeString needs.
+        Get EncodeString of hoSubject sValue to sResult
+        Send AssertSAreEqual "" sResult "EncodeString"   // TODO: the expected value
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_DecodeString
+        Handle hoSubject
+        String sValue
+        String sResult
+
+        // TODO: fill in this test, then delete the next two lines. Until then it calls nothing.
+        Send Skip "DecodeString: TODO - not filled in yet"
+        Procedure_Return
+
+        Move 0 to hoSubject   // TODO: the object that declares DecodeString
+        If (hoSubject = 0) Begin
+            Send Assert False "DecodeString: TODO - point hoSubject at the object that declares it"
+            Procedure_Return
+        End
+        // TODO: give the parameters values, and set up what DecodeString needs.
+        Get DecodeString of hoSubject sValue to sResult
+        Send AssertSAreEqual "" sResult "DecodeString"   // TODO: the expected value
+    End_Procedure
+
+End_Object

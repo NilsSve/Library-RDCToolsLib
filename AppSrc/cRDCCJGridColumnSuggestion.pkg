@@ -213,7 +213,6 @@ Class cRDCCJGridColumnSuggestion is a cCJGridColumn
         Handle hoDataSource
         tDataSourceRow[] TheData
 
-        Get psValuesArray to sIds
         Move (SizeOfArray(TheData)) to iRows
         If (iRows > 0) Begin
             // Then array has already been filled.
@@ -223,7 +222,9 @@ Class cRDCCJGridColumnSuggestion is a cCJGridColumn
         Get piColumnId to iCol
         Get phoDataSource to hoDataSource
         Get DataSource of hoDataSource to TheData
-        Set psOrgString to TheData[SelectedRow(phoDataSource(hodataSource))].sValue[iCol]
+        If (SizeOfArray(TheData) > 0) Begin
+            Set psOrgString to TheData[SelectedRow(phoDataSource(hodataSource))].sValue[iCol]
+        End
         Move (SizeOfArray(TheData)) to iRows
         Decrement iRows
         For i from 0 to iRows

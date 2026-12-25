@@ -1,0 +1,26 @@
+﻿// Unit test stubs for AppSrc\cRDCCrystalDbAutoConnect.pkg, written by DFUnitTestBuilder 2026-12-25.
+// The methods in that file that no test calls, riskiest first. Fill in each TODO, and delete a stub that is
+// not worth a test. Once filled in, '4. Run tests' moves it to DFUnitTests - into the test file of its name there.
+// The expected values are placeholders (0, "", True, or Send Assert False): until each is filled in, a stub passes or fails by chance.
+// LEFT AS A STUB, and not in the test program, as in oRDCCrystalDbAutoConnect-Tests.pkg, which says more: the package
+// creates the object oCrystalDbAutoConnect at its end (rule 11 of AGENTS.md), and does not compile by itself.
+Use cRDCCrystalDbAutoConnect.pkg
+
+Object oRDCCrystalDbAutoConnect_MoreTests3 is a cTestFixture
+
+    { Published = True }
+    Procedure Test_CheckForCrystalCDO
+        Handle hoSubject
+        Boolean bResult
+
+        // TODO: fill in this test, then delete the next two lines. Until then it calls nothing.
+        Send Skip "CheckForCrystalCDO: TODO - not filled in yet"
+        Procedure_Return
+
+        Get Create (RefClass(cCrystalDbAutoConnect)) to hoSubject
+        Get CheckForCrystalCDO of hoSubject to bResult
+        Send Assert (bResult = True) "CheckForCrystalCDO"   // TODO: True or False?
+        Send Destroy of hoSubject
+    End_Procedure
+
+End_Object

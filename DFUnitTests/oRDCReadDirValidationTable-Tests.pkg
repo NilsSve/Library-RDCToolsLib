@@ -1,0 +1,379 @@
+﻿// oRDCReadDirValidationTable-Tests.pkg - DoReadFolder of cRDCReadDirDescriptionValidationTable: the files of a folder
+// that fit a mask, each with its name without the extension as the description.
+//
+// The files are in a folder of the test's own in the temp folder, made in Setup and removed in TearDown.
+Use DFUnit\Fixturing\Fixture.pkg
+Use seq_chnl.pkg
+Use vWin32fh.pkg
+Use cRDCReadDirValidationTable.pkg
+
+Object oRDCReadDirValidationTable_Tests is a cTestFixture
+    Set psTestFixtureName to "cRDCReadDirValidationTable - reading a folder"
+
+    // The test's own folder, with a backslash at its end.
+    Function TestFolder Returns String
+        String sFolder
+
+        Get vGetTempPath to sFolder
+        Get vFolderFormat sFolder to sFolder
+        Function_Return (sFolder + "RDCReadDirTest\")
+    End_Function
+
+    Procedure MakeFile String sName
+        Integer iCh
+
+        Get Seq_New_Channel to iCh
+        Direct_Output channel iCh (TestFolder(Self) + sName)
+        Writeln channel iCh "a file for the folder tests"
+        Close_Output channel iCh
+        Send Seq_Release_Channel iCh
+    End_Procedure
+
+    Procedure Setup
+        Integer iVoid
+
+        Send TearDown
+        Get vCreateDirectory (TestFolder(Self)) to iVoid
+        Get vCreateDirectory (TestFolder(Self) + "Folder.css") to iVoid
+        Send MakeFile "Blue.css"
+        Send MakeFile "Red.css"
+        Send MakeFile "Classes.css"
+        Send MakeFile "ClassReference.css"
+        Send MakeFile "Notes.txt"
+    End_Procedure
+
+    Procedure TearDown
+        Integer iVoid
+
+        EraseFile (TestFolder(Self) + "Blue.css")
+        EraseFile (TestFolder(Self) + "Red.css")
+        EraseFile (TestFolder(Self) + "Classes.css")
+        EraseFile (TestFolder(Self) + "ClassReference.css")
+        EraseFile (TestFolder(Self) + "Notes.txt")
+        Get vRemoveDirectory (TestFolder(Self) + "Folder.css") to iVoid
+        Get vRemoveDirectory (TestFolder(Self)) to iVoid
+    End_Procedure
+
+    // Sends DoReadFolder for that mask, with a channel opened and closed as Fill_List does it.
+    Procedure ReadFolder Handle hoSubject String sMask
+        Integer iCh
+
+        Get Seq_New_Channel to iCh
+        Send DoReadFolder of hoSubject iCh ("DIR:" + TestFolder(Self) + sMask)
+        Close_Input channel iCh
+        Send Seq_Release_Channel iCh
+    End_Procedure
+
+    // The description of that file in the table, or "(none)" when the table does not have it.
+    Function DescriptionOf Handle hoSubject String sFile Returns String
+        Integer i iItems
+        String sValue sDescription
+
+        Move "(none)" to sDescription
+        Get Data_Item_Count of hoSubject to iItems
+        For i from 0 to (iItems - 1)
+            Get Data_Value of hoSubject i to sValue
+            If (sValue = sFile) Begin
+                Get Data_Description of hoSubject i to sDescription
+            End
+        Loop
+        Function_Return sDescription
+    End_Function
+
+    // Not the .txt file, not the folder, and not the two names the class leaves out whatever their case.
+    { Published = True }
+    Procedure Test_DoReadFolder_Lists_The_Files_Of_The_Mask
+        Handle hoSubject
+        Integer iItems
+        String sBlue sRed
+
+        Get Create (RefClass(cRDCReadDirDescriptionValidationTable)) to hoSubject
+        Send ReadFolder hoSubject "*.css"
+        Get Data_Item_Count of hoSubject to iItems
+        Get DescriptionOf hoSubject "Blue.css" to sBlue
+        Get DescriptionOf hoSubject "Red.css" to sRed
+        Send Destroy of hoSubject
+        Send AssertIAreEqual 2 iItems "Blue.css and Red.css only."
+        Send AssertSAreEqual "Blue" sBlue "Blue.css, without its extension."
+        Send AssertSAreEqual "Red" sRed "Red.css, without its extension."
+    End_Procedure
+
+    // Fill_List sends it once for each of two extensions: the second adds to the first.
+    { Published = True }
+    Procedure Test_DoReadFolder_A_Second_Mask_Adds_Its_Files
+        Handle hoSubject
+        Integer iItems
+        String sBlue sNotes
+
+        Get Create (RefClass(cRDCReadDirDescriptionValidationTable)) to hoSubject
+        Send ReadFolder hoSubject "*.css"
+        Send ReadFolder hoSubject "*.txt"
+        Get Data_Item_Count of hoSubject to iItems
+        Get DescriptionOf hoSubject "Blue.css" to sBlue
+        Get DescriptionOf hoSubject "Notes.txt" to sNotes
+        Send Destroy of hoSubject
+        Send AssertIAreEqual 3 iItems "Two .css files and one .txt file."
+        Send AssertSAreEqual "Blue" sBlue "The first mask's file is still there."
+        Send AssertSAreEqual "Notes" sNotes "The second mask's file."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_DoReadFolder_No_File_Fits_The_Mask
+        Handle hoSubject
+        Integer iItems
+
+        Get Create (RefClass(cRDCReadDirDescriptionValidationTable)) to hoSubject
+        Send ReadFolder hoSubject "*.cjstyles"
+        Get Data_Item_Count of hoSubject to iItems
+        Send Destroy of hoSubject
+        Send AssertIAreEqual 0 iItems "An empty table."
+    End_Procedure
+
+End_Object
+
+Object oRDCReadDirValidationTable_CodeIndex_Tests is a cTestFixture
+    Set psTestFixtureName to "cRDCReadDirValidationTable - the item of a file"
+
+    Property Handle phoCviTable 0
+
+    Procedure Setup
+        Handle ho
+
+        Get Create (RefClass(cRDCReadDirDescriptionValidationTable)) to ho
+        Set phoCviTable to ho
+    End_Procedure
+
+    Procedure TearDown
+        Send Destroy of (phoCviTable(Self))
+    End_Procedure
+
+    Procedure CviAdd String sFile String sName
+        Send Add_Table_Value of (phoCviTable(Self)) sFile sName
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Code_Value_Index_Each_Item
+        Integer iIndex
+        Send CviAdd "Blue.css" "Blue"
+        Send CviAdd "Green.css" "Green"
+        Send CviAdd "Red.css" "Red"
+        Get Code_Value_Index of (phoCviTable(Self)) "Blue" to iIndex
+        Send AssertIAreEqual 0 iIndex "The first item is number 0."
+        Get Code_Value_Index of (phoCviTable(Self)) "Green" to iIndex
+        Send AssertIAreEqual 1 iIndex "The one in the middle."
+        Get Code_Value_Index of (phoCviTable(Self)) "Red" to iIndex
+        Send AssertIAreEqual 2 iIndex "The last one."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Code_Value_Index_In_Any_Case
+        Integer iIndex
+        Send CviAdd "Blue.css" "Blue"
+        Send CviAdd "Red.CSS" "Red"
+        Get Code_Value_Index of (phoCviTable(Self)) "rED" to iIndex
+        Send AssertIAreEqual 1 iIndex "Neither the name nor the extension minds its case."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Code_Value_Index_Not_In_The_Table
+        Integer iIndex
+        Send CviAdd "Blue.css" "Blue"
+        Send CviAdd "Red.txt" "Red"
+        Get Code_Value_Index of (phoCviTable(Self)) "Blu" to iIndex
+        Send AssertIAreEqual -1 iIndex "A part of a name is not the name."
+        Get Code_Value_Index of (phoCviTable(Self)) "Red" to iIndex
+        Send AssertIAreEqual -1 iIndex "The extension is another one."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Code_Value_Index_An_Empty_Table
+        Integer iIndex
+        Get Code_Value_Index of (phoCviTable(Self)) "Blue" to iIndex
+        Send AssertIAreEqual -1 iIndex "There is nothing to find."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Code_Value_Index_Two_Extensions
+        Integer iIndex
+        Set psExtension of (phoCviTable(Self)) to "*.msstyles;*.cjstyles"
+        Send CviAdd "Blue.msstyles" "Blue"
+        Send CviAdd "Red.cjstyles" "Red"
+        Get Code_Value_Index of (phoCviTable(Self)) "Blue" to iIndex
+        Send AssertIAreEqual 0 iIndex "A file with the first extension."
+        Get Code_Value_Index of (phoCviTable(Self)) "Red" to iIndex
+        Send AssertIAreEqual 1 iIndex "A file with the second extension."
+    End_Procedure
+
+End_Object
+
+Object oRDCReadDirValidationTable_MoreTests is a cTestFixture
+    Set psTestFixtureName to "cRDCReadDirValidationTable - filling the list"
+
+    Property Handle phoFillTable 0
+
+    // The test's own folder, without a backslash at its end.
+    Function FillFolder Returns String
+        String sFolder
+
+        Get vGetTempPath to sFolder
+        Get vFolderFormat sFolder to sFolder
+        Function_Return (sFolder + "RDCFillListTest")
+    End_Function
+
+    Procedure MakeFillFile String sName
+        Integer iCh
+
+        Get Seq_New_Channel to iCh
+        Direct_Output channel iCh (FillFolder(Self) + "\" + sName)
+        Writeln channel iCh "a file for the Fill_List tests"
+        Close_Output channel iCh
+        Send Seq_Release_Channel iCh
+    End_Procedure
+
+    Procedure EraseFillFolder
+        Integer iVoid
+
+        EraseFile (FillFolder(Self) + "\Blue.css")
+        EraseFile (FillFolder(Self) + "\Red.css")
+        EraseFile (FillFolder(Self) + "\Notes.txt")
+        EraseFile (FillFolder(Self) + "\Other.ini")
+        Get vRemoveDirectory (FillFolder(Self)) to iVoid
+    End_Procedure
+
+    Procedure Setup
+        Integer iVoid
+        Handle ho
+
+        Send EraseFillFolder
+        Get vCreateDirectory (FillFolder(Self)) to iVoid
+        Send MakeFillFile "Blue.css"
+        Send MakeFillFile "Red.css"
+        Send MakeFillFile "Notes.txt"
+        Send MakeFillFile "Other.ini"
+        Get Create (RefClass(cRDCReadDirDescriptionValidationTable)) to ho
+        Set psFilePath of ho to (FillFolder(Self))
+        Set phoFillTable to ho
+    End_Procedure
+
+    Procedure TearDown
+        Send Destroy of (phoFillTable(Self))
+        Set phoFillTable to 0
+        Send EraseFillFolder
+    End_Procedure
+
+    // The rows of the table, sorted, as the order of the files is the file system's: "[file=description]" for each.
+    Function FillRows Returns String
+        Handle hoTable
+        Integer i iItems
+        String sFile sDescription sText
+        String[] asRows
+
+        Get phoFillTable to hoTable
+        Get Data_Item_Count of hoTable to iItems
+        For i from 0 to (iItems - 1)
+            Get Data_Value of hoTable i to sFile
+            Get Data_Description of hoTable i to sDescription
+            Move ("[" + sFile + "=" + sDescription + "]") to asRows[i]
+        Loop
+        Move (SortArray(asRows)) to asRows
+        For i from 0 to (SizeOfArray(asRows) - 1)
+            Move (sText + asRows[i]) to sText
+        Loop
+        Function_Return sText
+    End_Function
+
+    // The channel the next Seq_New_Channel gives; it is free again afterwards.
+    Function NextFreeChannel Returns Integer
+        Integer iCh
+
+        Get Seq_New_Channel to iCh
+        Send Seq_Release_Channel iCh
+        Function_Return iCh
+    End_Function
+
+    // The class looks for *.css when no extension is set. The folder is given without a backslash at its end.
+    { Published = True }
+    Procedure Test_Fill_List_The_Default_Extension
+        Send Fill_List of (phoFillTable(Self))
+        Send AssertSAreEqual "[Blue.css=Blue][Red.css=Red]" (FillRows(Self)) "The .css files only."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Fill_List_A_Folder_With_A_Backslash_At_Its_End
+        Set psFilePath of (phoFillTable(Self)) to (FillFolder(Self) + "\")
+        Send Fill_List of (phoFillTable(Self))
+        Send AssertSAreEqual "[Blue.css=Blue][Red.css=Red]" (FillRows(Self)) "The same files as without it."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Fill_List_Two_Extensions
+        Set psExtension of (phoFillTable(Self)) to "*.css;*.txt"
+        Send Fill_List of (phoFillTable(Self))
+        Send AssertSAreEqual "[Blue.css=Blue][Notes.txt=Notes][Red.css=Red]" (FillRows(Self)) "Both kinds, not the .ini file."
+    End_Procedure
+
+    // Nothing after the ; is no second extension.
+    { Published = True }
+    Procedure Test_Fill_List_A_Semicolon_With_Nothing_After_It
+        Set psExtension of (phoFillTable(Self)) to "*.txt;"
+        Send Fill_List of (phoFillTable(Self))
+        Send AssertSAreEqual "[Notes.txt=Notes]" (FillRows(Self)) "The first extension only."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Fill_List_Again_Replaces_The_Rows
+        Send Fill_List of (phoFillTable(Self))
+        Set psExtension of (phoFillTable(Self)) to "*.txt"
+        Send Fill_List of (phoFillTable(Self))
+        Send AssertSAreEqual "[Notes.txt=Notes]" (FillRows(Self)) "The .css files of the first time are gone."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Fill_List_No_Folder_Empties_The_Table
+        Integer iFree iFreeAfter
+
+        Send Fill_List of (phoFillTable(Self))
+        Set psFilePath of (phoFillTable(Self)) to ""
+        // Fill_List may keep this channel: it is released below.
+        Get NextFreeChannel to iFree
+        Send Fill_List of (phoFillTable(Self))
+        Get NextFreeChannel to iFreeAfter
+        If (iFreeAfter <> iFree) Begin
+            Send Seq_Release_Channel iFree
+        End
+        Send AssertSAreEqual "" (FillRows(Self)) "The files of the folder before are gone."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Fill_List_Releases_Its_Channel
+        Integer iFree iFreeAfter
+
+        Get NextFreeChannel to iFree
+        Send Fill_List of (phoFillTable(Self))
+        Get NextFreeChannel to iFreeAfter
+        Send AssertIAreEqual iFree iFreeAfter "The channel it read the folder with is free again."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Fill_List_Releases_Its_Channel_Without_A_Folder
+        Integer iFree iFreeAfter
+
+        Set psFilePath of (phoFillTable(Self)) to ""
+        Get NextFreeChannel to iFree
+        Send Fill_List of (phoFillTable(Self))
+        Get NextFreeChannel to iFreeAfter
+        If (iFreeAfter <> iFree) Begin
+            Send Seq_Release_Channel iFree
+        End
+        Send AssertIAreEqual iFree iFreeAfter "The channel it took is free again."
+    End_Procedure
+
+    // Fill_List ends with Set Value to psDefaultDataVal, on the same array the files are in: no row may be overwritten.
+    { Published = True }
+    Procedure Test_Fill_List_A_Default_Value_Keeps_The_Files
+        Set psDefaultDataVal of (phoFillTable(Self)) to "Red.css"
+        Send Fill_List of (phoFillTable(Self))
+        Send AssertSAreEqual "[Blue.css=Blue][Red.css=Red]" (FillRows(Self)) "Both files, as without a default value."
+    End_Procedure
+
+End_Object

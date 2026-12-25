@@ -1,0 +1,96 @@
+﻿// UnitTestProcesses.pkg - for the tests of the launchers (gStartProgram, cRDCAsyncProcess, cRDCExternalProgramResult):
+// stand-ins for four functions of Windows, so a test can see what a launcher asks for, and have a call fail.
+//
+// The packages under test declare Windows' own function only when the program has none of that name yet. So this
+// package has to come before the first Use of any of them - StartProg.pkg, RDCRunProgram.pkg and the others. Every
+// call goes on to Windows unless a test says otherwise, and each test puts back what it changed.
+
+Use VdfBase.pkg
+
+External_Function UT_CreateProcessW "CreateProcessW" Kernel32.dll ;
+    Pointer lpApplicationName ;
+    Pointer lpCommandLine ;
+    Pointer lpProcessAttributes ;
+    Pointer lpThreadAttributes ;
+    Integer bInheritHandles ;
+    DWord   dwCreationFlags ;
+    Pointer lpEnvironment ;
+    Pointer lpCurrentDirectory ;
+    Pointer lpStartupInfo ;
+    Pointer lpProcessInformation ;
+    Returns Integer
+External_Function UT_GetExitCodeProcess "GetExitCodeProcess" Kernel32.dll Handle hProcess Pointer lpExitCode Returns Integer
+External_Function UT_CreatePipe "CreatePipe" Kernel32.dll Pointer hReadPipe Pointer hWritePipe Pointer lpPipeAttributes DWord nSize Returns Boolean
+External_Function UT_PeekNamedPipe "PeekNamedPipe" Kernel32.dll Handle hNamedPipe Pointer lpBuffer DWord nBufferSize Pointer lpBytesRead Pointer lpTotalBytesAvail Pointer lpBytesLeft Returns Boolean
+External_Function RDCTest_lstrlenW "lstrlenW" Kernel32.dll Pointer lpString Returns Integer
+External_Function UT_GetCurrentProcessId "GetCurrentProcessId" Kernel32.dll Returns DWord
+External_Function UT_RemoveDirectory "RemoveDirectoryW" Kernel32.dll Pointer lpPathName Returns Integer
+External_Function UT_GetCurrentProcess "GetCurrentProcess" Kernel32.dll Returns Handle
+External_Function UT_GetProcessHandleCount "GetProcessHandleCount" Kernel32.dll Handle hProcess Pointer pdwHandleCount Returns Integer
+
+// An object that is told of each start: OnTestCreateProcess returns True to let Windows start the program, False to
+// have the start fail. OnTestProcessCreated then gets the PROCESS_INFORMATION. 0: nobody is told.
+Global_Variable Handle ghoUnitTestCreateProcess
+Move 0 to ghoUnitTestCreateProcess
+Register_Function OnTestCreateProcess Pointer pCmdLine Pointer pWorkDir Integer bInherit DWord dwFlags Pointer pStartup Returns Boolean
+Register_Procedure OnTestProcessCreated Pointer pProcessInformation
+
+// 1: the next GetExitCodeProcess fails, 2: the one after it, and so on. 0: none.
+Global_Variable Integer giUnitTestExitCodeFails
+Move 0 to giUnitTestExitCodeFails
+
+Global_Variable Boolean gbUnitTestPipeFails
+Move False to gbUnitTestPipeFails
+Global_Variable Boolean gbUnitTestPeekFails
+Move False to gbUnitTestPeekFails
+
+Function CreateProcessWEf Global Pointer lpApplicationName Pointer lpCommandLine Pointer lpProcessAttributes Pointer lpThreadAttributes Integer bInheritHandles DWord dwCreationFlags Pointer lpEnvironment Pointer lpCurrentDirectory Pointer lpStartupInfo Pointer lpProcessInformation Returns Integer
+    Boolean bStart
+    Integer iResult
+
+    If (ghoUnitTestCreateProcess <> 0) Begin
+        Get OnTestCreateProcess of ghoUnitTestCreateProcess lpCommandLine lpCurrentDirectory bInheritHandles dwCreationFlags lpStartupInfo to bStart
+        If (bStart = False) Begin
+            Function_Return 0
+        End
+    End
+    Move (UT_CreateProcessW(lpApplicationName, lpCommandLine, lpProcessAttributes, lpThreadAttributes, bInheritHandles, dwCreationFlags, lpEnvironment, lpCurrentDirectory, lpStartupInfo, lpProcessInformation)) to iResult
+    If (iResult <> 0 and ghoUnitTestCreateProcess <> 0) Begin
+        Send OnTestProcessCreated of ghoUnitTestCreateProcess lpProcessInformation
+    End
+    Function_Return iResult
+End_Function
+
+Function GetExitCodeProcessEf Global Handle hProcess Pointer lpExitCode Returns Integer
+    If (giUnitTestExitCodeFails > 0) Begin
+        Decrement giUnitTestExitCodeFails
+        If (giUnitTestExitCodeFails = 0) Begin
+            Function_Return 0
+        End
+    End
+    Function_Return (UT_GetExitCodeProcess(hProcess, lpExitCode))
+End_Function
+
+Function CreatePipeEf Global Pointer hReadPipe Pointer hWritePipe Pointer lpPipeAttributes DWord nSize Returns Boolean
+    If (gbUnitTestPipeFails) Begin
+        Function_Return False
+    End
+    Function_Return (UT_CreatePipe(hReadPipe, hWritePipe, lpPipeAttributes, nSize))
+End_Function
+
+Function PeekNamedPipeEf Global Handle hNamedPipe Pointer lpBuffer DWord nBufferSize Pointer lpBytesRead Pointer lpTotalBytesAvail Pointer lpBytesLeft Returns Boolean
+    If (gbUnitTestPeekFails) Begin
+        Function_Return False
+    End
+    Function_Return (UT_PeekNamedPipe(hNamedPipe, lpBuffer, nBufferSize, lpBytesRead, lpTotalBytesAvail, lpBytesLeft))
+End_Function
+
+// The handles this program has open.
+Function UnitTestHandleCount Global Returns Integer
+    DWord dwCount
+    Integer iVoid
+
+    Move 0 to dwCount
+    Move (UT_GetProcessHandleCount(UT_GetCurrentProcess(), AddressOf(dwCount))) to iVoid
+    Function_Return dwCount
+End_Function

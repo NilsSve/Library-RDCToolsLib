@@ -1,0 +1,971 @@
+﻿// oRDCCJGridColumnButton-Tests.pkg - cRDCCJGridColumnButton.pkg: the button a column puts in its cells
+// (OnSetDisplayMetrics), and which click in the grid is a click on that button (OnComMouseDown).
+//
+// The CodeJock objects are stand-ins that answer the messages the methods send, so no grid is shown. OnComMouseDown
+// creates three of them itself, by the names of their classes. A few functions of those classes are therefore replaced
+// below, for the whole test program: they ask the grid under test for the answer.
+Use DFUnit\Fixturing\Fixture.pkg
+Use DFAllEnt.pkg
+Use cCJGrid.pkg
+Use cRDCCJGridColumnButton.pkg
+
+// Asked of the grid under test by the replaced functions.
+Register_Function CbtHitItem Returns Variant
+Register_Function CbtButtonCount Returns Integer
+Register_Function CbtButtonType Returns Integer
+Register_Function CbtButtonEnabled Returns Boolean
+Register_Function CbtButtonWidth Returns Integer
+Register_Function CbtButtonAlignment Returns Integer
+
+Function ComItem for cCJGridHitTestInfo Returns Variant
+    Variant vItem
+    Delegate Get CbtHitItem to vItem
+    Function_Return vItem
+End_Function
+
+Function ComRow for cCJGridHitTestInfo Returns Variant
+    Function_Return (NullComObject())
+End_Function
+
+Function ComColumn for cCJGridHitTestInfo Returns Variant
+    Function_Return (NullComObject())
+End_Function
+
+Function ComCount for cCJGridItemControls Returns Integer
+    Integer iCount
+    Delegate Get CbtButtonCount to iCount
+    Function_Return iCount
+End_Function
+
+Function ComItem for cCJGridItemControls Integer llIndex Returns Variant
+    Function_Return (NullComObject())
+End_Function
+
+Function ComType for cCJGridItemButton Returns Integer
+    Integer iType
+    Delegate Get CbtButtonType to iType
+    Function_Return iType
+End_Function
+
+Function ComEnable for cCJGridItemButton Returns Boolean
+    Boolean bEnabled
+    Delegate Get CbtButtonEnabled to bEnabled
+    Function_Return bEnabled
+End_Function
+
+Function ComWidth for cCJGridItemButton Returns Integer
+    Integer iWidth
+    Delegate Get CbtButtonWidth to iWidth
+    Function_Return iWidth
+End_Function
+
+Function ComAlignment for cCJGridItemButton Returns Integer
+    Integer iAlignment
+    Delegate Get CbtButtonAlignment to iAlignment
+    Function_Return iAlignment
+End_Function
+
+// A COM object every Windows has: what the methods get where they only ask whether there is one.
+Class cCbtAnyComObject is a cComAutomationObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Set psProgID to "Scripting.Dictionary"
+        Set peAutoCreate to acNoAutoCreate
+    End_Procedure
+End_Class
+
+// The record item, and the row and the column that were clicked.
+Class cCbtItem is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Variant pvComObject
+        Property Variant ComItemControls
+        Property Integer ComIndex 0
+    End_Procedure
+End_Class
+
+// The font.
+Class cCbtFont is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Variant pvComObject
+        Property String ComName ""
+        Property Integer ComSize 0
+        Property Integer ComWeight 0
+    End_Procedure
+End_Class
+
+// The buttons of a cell: one is there from an earlier drawing.
+Class cCbtControls is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Variant pvComObject
+        Property Integer piButtons 1
+    End_Procedure
+
+    Procedure ComRemoveAll
+        Set piButtons to 0
+    End_Procedure
+
+    Function ComAddButton Integer llIndex Returns Variant
+        Set piButtons to (piButtons(Self) + 1)
+        Function_Return (NullComObject())
+    End_Function
+End_Class
+
+Class cCbtButton is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Variant pvComObject
+        Property Variant ComFont
+        Property Integer ComWidth -1
+        Property Integer ComHeight -1
+        Property Integer ComAlignment -1
+        Property Boolean ComThemed False
+        Property Boolean ComEnable False
+        Property String ComCaption ""
+        Property Integer ComCaptionColor -1
+        Property String psIcons ""
+        Property String psSize ""
+    End_Procedure
+
+    Procedure ComSetIconIndex Integer iState Integer iIcon
+        Set psIcons to (psIcons(Self) + "[" + String(iState) + "=" + String(iIcon) + "]")
+    End_Procedure
+
+    Procedure ComSetSize Integer iWidth Integer iHeight
+        Set psSize to (String(iWidth) + "x" + String(iHeight))
+    End_Procedure
+End_Class
+
+// Stands in for ghoReleaseMouse, whose timer the first column would start.
+Class cCbtReleaseMouse is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Integer pimaxwidth 0
+        Property Integer pimaxheight 0
+    End_Procedure
+End_Class
+
+Class cCbtColumn is a cCJGridColumnButton
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Boolean pbPaintButton True
+        Property String psAction ""
+    End_Procedure
+
+    Function ButtonPaint Handle hoGridItemMetrics Integer iRow String ByRef sValue Returns Boolean
+        Move ("painted" * sValue * String(iRow)) to sValue
+        Function_Return (pbPaintButton(Self))
+    End_Function
+
+    Procedure ButtonAction Integer iRow Integer iCol Short llButton Short llShift
+        Set psAction to (psAction(Self) + "[" + String(iRow) + "," + String(iCol) + "," + String(llButton) + "," + String(llShift) + "]")
+    End_Procedure
+End_Class
+
+// The grid under test: never shown, and with the answers CodeJock would give.
+Class cCbtGrid is a cCJGrid
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Handle[] pahoCbtColumns
+        Property Variant CbtHitItem
+        Property Integer CbtButtonCount 1
+        Property Integer CbtButtonType xtpGridItemControlTypeButton
+        Property Boolean CbtButtonEnabled True
+        Property Integer CbtButtonWidth 20
+        Property Integer CbtButtonAlignment xtpGridItemControlRight
+        Property String psDone ""
+        Property Boolean pbCbtHasFocus False
+    End_Procedure
+
+    // The object with the focus: this grid, when a test says so.
+    Function Focus Returns Integer
+        Integer hoFocus
+        If (pbCbtHasFocus(Self)) Begin
+            Function_Return Self
+        End
+        Forward Get Focus to hoFocus
+        Function_Return hoFocus
+    End_Function
+
+    Function ColumnObjectsInDisplayOrder Returns Handle[]
+        Function_Return (pahoCbtColumns(Self))
+    End_Function
+
+    Function ComHitTest Integer llx Integer lly Returns Variant
+        Function_Return (NullComObject())
+    End_Function
+
+    Procedure MoveToRow Integer iIndex
+        Set psDone to (psDone(Self) + "[row " + String(iIndex) + "]")
+    End_Procedure
+
+    Procedure BeginEdit
+        Set psDone to (psDone(Self) + "[edit]")
+    End_Procedure
+
+    Procedure Activate Returns Integer
+        Set psDone to (psDone(Self) + "[activate]")
+    End_Procedure
+End_Class
+
+Object oRDCCJGridColumnButton_Tests is a cTestFixture
+    Set psTestFixtureName to "cRDCCJGridColumnButton - a button in a column"
+
+    Property Handle phoSavedReleaseMouse 0
+    Property Handle phoTestReleaseMouse 0
+    Property Handle phoAnyCom 0
+    Property Handle phoGrid 0
+    Property Handle phoClickedRow 0
+    Property Handle phoClickedColumn 0
+    Property Handle phoControls 0
+    Property Handle phoButton 0
+    Property Handle phoTheFont 0
+    Property Handle phoMetrics 0
+    Property Handle[] pahoColumns
+    // The fixture is the parent of the columns, in place of the grid: they ask it for this one.
+    Property Handle phoReportRecordItem 0
+
+    // And each tells it that it is there, as it is created.
+    Procedure RegisterColumn Handle hoColumn
+    End_Procedure
+
+    // Three columns, 100, 50 and 80 wide: they end at 100, 150 and 230. A click is on row 7.
+    Procedure Setup
+        Handle ho hoGrid
+        Handle[] ahoColumns
+        Variant vAny
+        Integer iItem
+        Integer[] aiWidths
+
+        Set phoSavedReleaseMouse to ghoReleaseMouse
+        Get Create (RefClass(cCbtReleaseMouse)) to ho
+        Set phoTestReleaseMouse to ho
+        Move ho to ghoReleaseMouse
+
+        Get Create (RefClass(cCbtAnyComObject)) to ho
+        Set phoAnyCom to ho
+        Send CreateComObject of ho
+        Get pvComObject of ho to vAny
+
+        Get Create (RefClass(cCbtItem)) to ho
+        Set phoReportRecordItem to ho
+        Set ComItemControls of ho to vAny
+        Get Create (RefClass(cCbtItem)) to ho
+        Set phoClickedRow to ho
+        Set ComIndex of ho to 7
+        Get Create (RefClass(cCbtItem)) to ho
+        Set phoClickedColumn to ho
+        Set ComIndex of ho to 1
+
+        Move 100 to aiWidths[0]
+        Move 50 to aiWidths[1]
+        Move 80 to aiWidths[2]
+        For iItem from 0 to 2
+            Get Create (RefClass(cCbtColumn)) to ho
+            Set piWidth of ho to aiWidths[iItem]
+            Move ho to ahoColumns[iItem]
+        Loop
+        Set pahoColumns to ahoColumns
+
+        Get Create (RefClass(cCbtGrid)) to hoGrid
+        Set phoGrid to hoGrid
+        Set pahoCbtColumns of hoGrid to ahoColumns
+        Set CbtHitItem of hoGrid to vAny
+        Set phoReportRecordItem of hoGrid to (phoReportRecordItem(Self))
+        Set phoReportRow of hoGrid to (phoClickedRow(Self))
+        Set phoReportColumn of hoGrid to (phoClickedColumn(Self))
+
+        // What OnSetDisplayMetrics fills in, for the first column.
+        Get Create (RefClass(cCbtControls)) to ho
+        Set phoControls to ho
+        Set phoReportItemControls of ahoColumns[0] to ho
+        Get Create (RefClass(cCbtButton)) to ho
+        Set phoButton to ho
+        Set phoReportItemButton of ahoColumns[0] to ho
+        Get Create (RefClass(cCbtFont)) to ho
+        Set phoTheFont to ho
+        Set phoFont of ahoColumns[0] to ho
+        Get Create (RefClass(cCbtButton)) to ho
+        Set phoMetrics to ho
+        Set ComFont of ho to vAny
+    End_Procedure
+
+    Procedure CbtDestroy Handle ho
+        If (ho <> 0) Begin
+            Send Destroy of ho
+        End
+    End_Procedure
+
+    Procedure TearDown
+        Handle[] ahoColumns ahoNone
+        Integer iItem
+
+        Send CbtDestroy (phoGrid(Self))
+        Set phoGrid to 0
+        Get pahoColumns to ahoColumns
+        For iItem from 0 to (SizeOfArray(ahoColumns) - 1)
+            Send CbtDestroy ahoColumns[iItem]
+        Loop
+        Set pahoColumns to ahoNone
+        Send CbtDestroy (phoReportRecordItem(Self))
+        Set phoReportRecordItem to 0
+        Send CbtDestroy (phoClickedRow(Self))
+        Set phoClickedRow to 0
+        Send CbtDestroy (phoClickedColumn(Self))
+        Set phoClickedColumn to 0
+        Send CbtDestroy (phoControls(Self))
+        Set phoControls to 0
+        Send CbtDestroy (phoButton(Self))
+        Set phoButton to 0
+        Send CbtDestroy (phoTheFont(Self))
+        Set phoTheFont to 0
+        Send CbtDestroy (phoMetrics(Self))
+        Set phoMetrics to 0
+        Send CbtDestroy (phoAnyCom(Self))
+        Set phoAnyCom to 0
+        Move (phoSavedReleaseMouse(Self)) to ghoReleaseMouse
+        Send CbtDestroy (phoTestReleaseMouse(Self))
+        Set phoTestReleaseMouse to 0
+    End_Procedure
+
+    Function CbtColumn Integer iColumn Returns Handle
+        Handle[] ahoColumns
+        Get pahoColumns to ahoColumns
+        Function_Return ahoColumns[iColumn]
+    End_Function
+
+    // *** OnComMouseDown ***
+
+    // Clicks at iX in column iColumn, and gives what the grid did, then what that column's button did.
+    Function CbtClick Integer iColumn Integer iX Returns String
+        String sDone sAction
+        Set ComIndex of (phoClickedColumn(Self)) to iColumn
+        Set psDone of (phoGrid(Self)) to ""
+        Set psAction of (CbtColumn(Self, iColumn)) to ""
+        Send OnComMouseDown of (phoGrid(Self)) 1 4 iX 10
+        Get psDone of (phoGrid(Self)) to sDone
+        Get psAction of (CbtColumn(Self, iColumn)) to sAction
+        Function_Return (sDone + sAction)
+    End_Function
+
+    // The second column ends at 150 and its button is 20 wide: 131 to 150.
+    { Published = True }
+    Procedure Test_OnComMouseDown_A_Button_At_The_Right
+        String sOn sBeside
+        Get CbtClick 1 131 to sOn
+        Get CbtClick 1 130 to sBeside
+        Send AssertSAreEqual "[row 7][7,1,1,4]" sOn "On its first pixel: to the row, then the action with row, column, button and shift."
+        Send AssertSAreEqual "" sBeside "One pixel to the left of it nothing is done."
+    End_Procedure
+
+    // The second column starts after 100: its button ends at 120.
+    { Published = True }
+    Procedure Test_OnComMouseDown_A_Button_At_The_Left
+        String sOn sBeside
+        Set CbtButtonAlignment of (phoGrid(Self)) to xtpGridItemControlLeft
+        Get CbtClick 1 120 to sOn
+        Get CbtClick 1 121 to sBeside
+        Send AssertSAreEqual "[row 7][7,1,1,4]" sOn "On its last pixel."
+        Send AssertSAreEqual "" sBeside "One pixel to the right of it nothing is done."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_OnComMouseDown_Without_An_Alignment_It_Is_At_The_Left
+        String sOn sBeside
+        Set CbtButtonAlignment of (phoGrid(Self)) to xtpGridItemControlUnknown
+        Get CbtClick 1 120 to sOn
+        Get CbtClick 1 121 to sBeside
+        Send AssertSAreEqual "[row 7][7,1,1,4]" sOn "On its last pixel."
+        Send AssertSAreEqual "" sBeside "One pixel to the right of it nothing is done."
+    End_Procedure
+
+    // 200 wide in a column of 50: without the limit, it would begin at -49 and end at 300.
+    { Published = True }
+    Procedure Test_OnComMouseDown_A_Button_Is_No_Wider_Than_Its_Column
+        String sOn sBefore
+        Set CbtButtonWidth of (phoGrid(Self)) to 200
+        Get CbtClick 1 101 to sOn
+        Get CbtClick 1 100 to sBefore
+        Send AssertSAreEqual "[row 7][7,1,1,4]" sOn "The whole column is the button."
+        Send AssertSAreEqual "" sBefore "What is left of the column is not."
+    End_Procedure
+
+    // With the first column hidden, the second one ends at 50.
+    { Published = True }
+    Procedure Test_OnComMouseDown_A_Hidden_Column_Takes_No_Room
+        String sOn sBeside
+        Set pbVisible of (CbtColumn(Self, 0)) to False
+        Get CbtClick 1 31 to sOn
+        Get CbtClick 1 30 to sBeside
+        Send AssertSAreEqual "[row 7][7,1,1,4]" sOn "The button is at 31 to 50."
+        Send AssertSAreEqual "" sBeside "One pixel to the left of it."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_OnComMouseDown_The_Last_Column
+        String sOn
+        Get CbtClick 2 230 to sOn
+        Send AssertSAreEqual "[row 7][7,2,1,4]" sOn "The third column ends at 230."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_OnComMouseDown_Nothing_For_A_Disabled_Button
+        String sButton sColumn
+        Set CbtButtonEnabled of (phoGrid(Self)) to False
+        Get CbtClick 1 140 to sButton
+        Set CbtButtonEnabled of (phoGrid(Self)) to True
+        Set pbEnableButton of (CbtColumn(Self, 1)) to False
+        Get CbtClick 1 140 to sColumn
+        Send AssertSAreEqual "" sButton "The button in the cell is disabled."
+        Send AssertSAreEqual "" sColumn "The column's buttons are disabled."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_OnComMouseDown_Nothing_Without_A_Button
+        String sOther sNone sOutside
+        Variant vNull
+        Set CbtButtonType of (phoGrid(Self)) to xtpGridItemControlTypeUndefined
+        Get CbtClick 1 140 to sOther
+        Set CbtButtonType of (phoGrid(Self)) to xtpGridItemControlTypeButton
+        Set CbtButtonCount of (phoGrid(Self)) to 0
+        Get CbtClick 1 140 to sNone
+        Set CbtButtonCount of (phoGrid(Self)) to 1
+        Move (NullComObject()) to vNull
+        Set CbtHitItem of (phoGrid(Self)) to vNull
+        Get CbtClick 1 140 to sOutside
+        Send AssertSAreEqual "" sOther "The control in the cell is no button."
+        Send AssertSAreEqual "" sNone "There is no control in the cell."
+        Send AssertSAreEqual "" sOutside "The click was on no cell."
+    End_Procedure
+
+    // A column with a prompt list has the button for that list: beside the button the cell is edited, if it can be.
+    { Published = True }
+    Procedure Test_OnComMouseDown_A_Prompt_Column_Edits_Beside_The_Button
+        String sOn sBeside sFixed
+        Set Prompt_Object of (CbtColumn(Self, 1)) to Self
+        Set pbEditable of (CbtColumn(Self, 1)) to True
+        Get CbtClick 1 131 to sOn
+        Get CbtClick 1 130 to sBeside
+        Set pbEditable of (CbtColumn(Self, 1)) to False
+        Get CbtClick 1 130 to sFixed
+        Send AssertSAreEqual "" sOn "On the button: no edit, and no action."
+        Send AssertSAreEqual "[edit]" sBeside "Beside it the edit begins."
+        Send AssertSAreEqual "" sFixed "Not in a column that cannot be edited."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_OnComMouseDown_The_Right_Button_Takes_The_Focus
+        String sDone
+        Variant vNull
+        Move (NullComObject()) to vNull
+        Set CbtHitItem of (phoGrid(Self)) to vNull
+        Set piLastKey of (phoGrid(Self)) to 65
+        Send OnComMouseDown of (phoGrid(Self)) 2 0 10 10
+        Get psDone of (phoGrid(Self)) to sDone
+        Send AssertSAreEqual "[activate]" sDone "The grid did not have the focus."
+        Send AssertIAreEqual 0 (piLastKey(phoGrid(Self))) "The last key is forgotten."
+        Send AssertIAreEqual gmsMouseStatusDown (peGridMouseStatus(phoGrid(Self))) "The mouse button is down."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_OnComMouseDown_The_Right_Button_In_A_Grid_With_The_Focus
+        String sDone
+        Variant vNull
+        Move (NullComObject()) to vNull
+        Set CbtHitItem of (phoGrid(Self)) to vNull
+        Set pbCbtHasFocus of (phoGrid(Self)) to True
+        Set piLastKey of (phoGrid(Self)) to 65
+        Send OnComMouseDown of (phoGrid(Self)) 2 0 10 10
+        Get psDone of (phoGrid(Self)) to sDone
+        Send AssertSAreEqual "" sDone "It is not activated once more."
+        Send AssertIAreEqual 0 (piLastKey(phoGrid(Self))) "The last key is forgotten all the same."
+    End_Procedure
+
+    // The action is told which mouse button it was.
+    { Published = True }
+    Procedure Test_OnComMouseDown_The_Right_Button_On_The_Button
+        String sAction
+        Set pbCbtHasFocus of (phoGrid(Self)) to True
+        Set ComIndex of (phoClickedColumn(Self)) to 1
+        Send OnComMouseDown of (phoGrid(Self)) 2 0 140 10
+        Get psAction of (CbtColumn(Self, 1)) to sAction
+        Send AssertSAreEqual "[7,1,2,0]" sAction "Row, column, mouse button 2, and no shift key."
+    End_Procedure
+
+    // A cell that has no object for its controls at all: other than one whose count is 0.
+    { Published = True }
+    Procedure Test_OnComMouseDown_Nothing_In_A_Cell_Without_Controls
+        String sDone
+        Integer iBefore iAfter
+        Variant vNull
+        Move (NullComObject()) to vNull
+        Set ComItemControls of (phoReportRecordItem(Self)) to vNull
+        Get Child_Count of (phoGrid(Self)) to iBefore
+        Get CbtClick 1 140 to sDone
+        Get Child_Count of (phoGrid(Self)) to iAfter
+        Send AssertSAreEqual "" sDone "Nothing is done, though the grid would say there is a button."
+        Send AssertIAreEqual iBefore iAfter "No objects are left in the grid."
+    End_Procedure
+
+    // An empty grid, clicked beside its rows.
+    { Published = True }
+    Procedure Test_OnComMouseDown_A_Grid_Without_Columns
+        Handle[] ahoNone
+        Variant vNull
+        String sDone
+        Move (NullComObject()) to vNull
+        Set pahoCbtColumns of (phoGrid(Self)) to ahoNone
+        Set CbtHitItem of (phoGrid(Self)) to vNull
+        Send OnComMouseDown of (phoGrid(Self)) 1 0 10 10
+        Get psDone of (phoGrid(Self)) to sDone
+        Send AssertSAreEqual "" sDone "Nothing is done."
+        Send AssertIAreEqual gmsMouseStatusDown (peGridMouseStatus(phoGrid(Self))) "The mouse button is down."
+    End_Procedure
+
+    // Each click creates its helper objects in the grid, and must take them away again.
+    Function CbtObjectsLeft Returns Integer
+        Integer iBefore iAfter
+        String sVoid
+        Get Child_Count of (phoGrid(Self)) to iBefore
+        Get CbtClick 1 140 to sVoid
+        Get Child_Count of (phoGrid(Self)) to iAfter
+        Function_Return (iAfter - iBefore)
+    End_Function
+
+    { Published = True }
+    Procedure Test_OnComMouseDown_Leaves_No_Objects_After_A_Click_On_The_Button
+        Integer iLeft
+        Get CbtObjectsLeft to iLeft
+        Send AssertIAreEqual 0 iLeft "Objects left in the grid."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_OnComMouseDown_Leaves_No_Objects_After_A_Click_On_A_Disabled_Button
+        Integer iLeft
+        Set CbtButtonEnabled of (phoGrid(Self)) to False
+        Get CbtObjectsLeft to iLeft
+        Send AssertIAreEqual 0 iLeft "Objects left in the grid."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_OnComMouseDown_Leaves_No_Objects_After_A_Click_Without_A_Button
+        Integer iNoControl iNoCell
+        Variant vNull
+        Set CbtButtonCount of (phoGrid(Self)) to 0
+        Get CbtObjectsLeft to iNoControl
+        Move (NullComObject()) to vNull
+        Set CbtHitItem of (phoGrid(Self)) to vNull
+        Get CbtObjectsLeft to iNoCell
+        Send AssertIAreEqual 0 iNoControl "In a cell with no control in it."
+        Send AssertIAreEqual 0 iNoCell "On no cell."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_OnComMouseDown_Leaves_No_Objects_In_A_Prompt_Column
+        Integer iLeft
+        Set Prompt_Object of (CbtColumn(Self, 1)) to Self
+        Get CbtObjectsLeft to iLeft
+        Send AssertIAreEqual 0 iLeft "Objects left in the grid."
+    End_Procedure
+
+    // *** OnSetDisplayMetrics - of the first column, for row 3 ***
+
+    Function CbtDraw Returns String
+        String sValue
+        Move "text" to sValue
+        Send OnSetDisplayMetrics of (CbtColumn(Self, 0)) (phoMetrics(Self)) 3 (&sValue)
+        Function_Return sValue
+    End_Function
+
+    { Published = True }
+    Procedure Test_OnSetDisplayMetrics_No_Button_When_ButtonPaint_Says_No
+        String sValue
+        Set pbPaintButton of (CbtColumn(Self, 0)) to False
+        Get CbtDraw to sValue
+        Send AssertIAreEqual 0 (piButtons(phoControls(Self))) "The button of an earlier drawing is gone, and there is no new one."
+        Send AssertSAreEqual "" (ComCaption(phoButton(Self))) "No caption is set."
+        Send AssertSAreEqual "painted text 3" sValue "ButtonPaint gets the row, and can change the text."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_OnSetDisplayMetrics_The_Button_Is_As_The_Column_Says
+        Handle hoColumn hoButton
+        Integer iColor
+        String sVoid
+        Get CbtColumn 0 to hoColumn
+        Get phoButton to hoButton
+        Set piWidthButton of hoColumn to 61
+        Set piHeightButton of hoColumn to 17
+        Set piAlignmentButton of hoColumn to xtpGridItemControlRight
+        Set psCaptionButton of hoColumn to "Open"
+        Set piCaptionColorButton of hoColumn to clRed
+        Get CbtDraw to sVoid
+        Send AssertIAreEqual 1 (piButtons(phoControls(Self))) "One button, not one more at each drawing."
+        Send AssertIAreEqual 61 (ComWidth(hoButton)) "Width."
+        Send AssertIAreEqual 17 (ComHeight(hoButton)) "Height."
+        Send AssertIAreEqual xtpGridItemControlRight (ComAlignment(hoButton)) "Alignment."
+        Send AssertSAreEqual "Open" (ComCaption(hoButton)) "Caption."
+        Get ComCaptionColor of hoButton to iColor
+        Send AssertIAreEqual clRed iColor "Colour of the caption."
+        Send Assert (ComThemed(hoButton)) "Themed, as by default."
+        Send Assert (ComEnable(hoButton)) "Enabled, as by default."
+        Send AssertSAreEqual "" (psIcons(hoButton)) "No icon: the column has none."
+        Send AssertSAreEqual "" (psSize(hoButton)) "No size of its own: the column has none."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_OnSetDisplayMetrics_An_Icon_For_Each_State
+        Handle hoColumn
+        String sVoid
+        Get CbtColumn 0 to hoColumn
+        Set piIconButton of hoColumn to 0
+        Set piIconButtonNormal of hoColumn to 11
+        Set piIconButtonHot of hoColumn to 12
+        Set piIconButtonPressed of hoColumn to 13
+        Set piIconButtonDisabled of hoColumn to 14
+        Get CbtDraw to sVoid
+        Send AssertSAreEqual "[0=0][1=11][2=12][3=13][4=14]" (psIcons(phoButton(Self))) "All states first, then each; image 0 is an image too."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_OnSetDisplayMetrics_The_Font
+        Handle hoColumn hoFont
+        Integer iSize iWeight
+        String sVoid
+        Variant vFont
+        Get CbtColumn 0 to hoColumn
+        Get phoTheFont to hoFont
+        Set psFontNameButton of hoColumn to "Tahoma"
+        Set piFontSizeButton of hoColumn to 9
+        Set piFontWeightButton of hoColumn to 700
+        Get CbtDraw to sVoid
+        Get ComFont of (phoButton(Self)) to vFont
+        Get ComSize of hoFont to iSize
+        Get ComWeight of hoFont to iWeight
+        Send AssertSAreEqual "Tahoma" (ComName(hoFont)) "Name."
+        Send AssertIAreEqual 9 iSize "Size."
+        Send AssertIAreEqual 700 iWeight "Weight."
+        Send AssertFalse (IsNullComObject(vFont)) "The button has the font."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_OnSetDisplayMetrics_A_Cell_Without_A_Font
+        String sVoid
+        Variant vNull
+        Move (NullComObject()) to vNull
+        Set ComFont of (phoMetrics(Self)) to vNull
+        Get CbtDraw to sVoid
+        Send AssertSAreEqual "" (ComName(phoTheFont(Self))) "There is no font to change."
+        Send AssertSAreEqual "My Button" (ComCaption(phoButton(Self))) "The button is there all the same."
+    End_Procedure
+
+    // The size needs both numbers.
+    { Published = True }
+    Procedure Test_OnSetDisplayMetrics_A_Size_Of_Its_Own
+        Handle hoColumn
+        String sVoid sOne sBoth
+        Get CbtColumn 0 to hoColumn
+        Set piSizeWidth of hoColumn to 32
+        Get CbtDraw to sVoid
+        Get psSize of (phoButton(Self)) to sOne
+        Set piSizeHigh of hoColumn to 24
+        Get CbtDraw to sVoid
+        Get psSize of (phoButton(Self)) to sBoth
+        Send AssertSAreEqual "" sOne "Only a width: not used."
+        Send AssertSAreEqual "32x24" sBoth "Width, then height."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_OnSetDisplayMetrics_Only_The_Icons_There_Are
+        Handle hoColumn
+        String sVoid
+        Get CbtColumn 0 to hoColumn
+        Set piIconButtonHot of hoColumn to 12
+        Get CbtDraw to sVoid
+        Send AssertSAreEqual "[2=12]" (psIcons(phoButton(Self))) "The other states get none."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_OnSetDisplayMetrics_Only_The_Normal_Icon
+        Handle hoColumn
+        String sVoid
+        Get CbtColumn 0 to hoColumn
+        Set piIconButtonNormal of hoColumn to 0
+        Get CbtDraw to sVoid
+        Send AssertSAreEqual "[1=0]" (psIcons(phoButton(Self))) "The first image, for this state alone."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_OnSetDisplayMetrics_Only_The_Pressed_Icon
+        Handle hoColumn
+        String sVoid
+        Get CbtColumn 0 to hoColumn
+        Set piIconButtonPressed of hoColumn to 0
+        Get CbtDraw to sVoid
+        Send AssertSAreEqual "[3=0]" (psIcons(phoButton(Self))) "The first image, for this state alone."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_OnSetDisplayMetrics_Only_The_Disabled_Icon
+        Handle hoColumn
+        String sVoid
+        Get CbtColumn 0 to hoColumn
+        Set piIconButtonDisabled of hoColumn to 0
+        Get CbtDraw to sVoid
+        Send AssertSAreEqual "[4=0]" (psIcons(phoButton(Self))) "The first image, for this state alone."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_OnSetDisplayMetrics_A_Height_Alone_Is_Not_Used
+        Handle hoColumn
+        String sVoid
+        Get CbtColumn 0 to hoColumn
+        Set piSizeHigh of hoColumn to 24
+        Get CbtDraw to sVoid
+        Send AssertSAreEqual "" (psSize(phoButton(Self))) "The size needs a width too."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_OnSetDisplayMetrics_A_Plain_And_Disabled_Button
+        Handle hoColumn
+        String sVoid
+        Get CbtColumn 0 to hoColumn
+        // The opposite, first: the answer must come from the column.
+        Set ComThemed of (phoButton(Self)) to True
+        Set ComEnable of (phoButton(Self)) to True
+        Set pbThemedButton of hoColumn to False
+        Set pbEnableButton of hoColumn to False
+        Get CbtDraw to sVoid
+        Send AssertFalse (ComThemed(phoButton(Self))) "Not themed."
+        Send AssertFalse (ComEnable(phoButton(Self))) "Not enabled."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_OnSetDisplayMetrics_No_Button_Does_Not_Count_As_The_Largest
+        Handle hoColumn
+        String sVoid
+        Get CbtColumn 0 to hoColumn
+        Set piWidthButton of hoColumn to 90
+        Set piHeightButton of hoColumn to 30
+        Set pbPaintButton of hoColumn to False
+        Get CbtDraw to sVoid
+        Send AssertIAreEqual 0 (pimaxwidth(phoTestReleaseMouse(Self))) "Its width."
+        Send AssertIAreEqual 0 (pimaxheight(phoTestReleaseMouse(Self))) "Its height."
+    End_Procedure
+
+    // The timer that lets go of the mouse needs the largest button there is.
+    { Published = True }
+    Procedure Test_OnSetDisplayMetrics_Remembers_The_Largest_Button
+        Handle hoColumn hoLargest
+        String sVoid
+        Get CbtColumn 0 to hoColumn
+        Get phoTestReleaseMouse to hoLargest
+        Set piWidthButton of hoColumn to 90
+        Set piHeightButton of hoColumn to 20
+        Get CbtDraw to sVoid
+        Set piWidthButton of hoColumn to 40
+        Set piHeightButton of hoColumn to 30
+        Get CbtDraw to sVoid
+        Send AssertIAreEqual 90 (pimaxwidth(hoLargest)) "The first button is wider."
+        Send AssertIAreEqual 30 (pimaxheight(hoLargest)) "The second one is higher."
+    End_Procedure
+
+End_Object
+
+External_Function CrmCreateWindow "CreateWindowExW" User32.dll DWord dwExStyle Pointer lpClass Pointer lpName DWord dwStyle ;
+    Integer iX Integer iY Integer iWidth Integer iHeight Handle hParent Handle hMenu Handle hInstance Pointer lpParam Returns Handle
+External_Function CrmDestroyWindow "DestroyWindow" User32.dll Handle hWnd Returns Integer
+External_Function CrmSetCapture "SetCapture" User32.dll Handle hWnd Returns Handle
+External_Function CrmGetCapture "GetCapture" User32.dll Returns Handle
+External_Function CrmReleaseCapture "ReleaseCapture" User32.dll Returns Integer
+
+Define CRM_WS_POPUP for |CI$80000000
+
+Object oRDCCJGridColumnButton_ReleaseMouse_Tests is a cTestFixture
+    Set psTestFixtureName to "cReleaseMouse - letting go of the mouse"
+
+    Property Handle phoCrmSavedReleaseMouse 0
+    Property Handle phoCrmReleaseMouse 0
+    Property Handle phCrmWindow 0
+
+    Procedure Setup
+        Handle ho hWnd
+        WString wClass wName
+
+        Set phoCrmSavedReleaseMouse to ghoReleaseMouse
+        Get Create (RefClass(cReleaseMouse)) to ho
+        // The test sends OnTimer itself.
+        Set pbEnabled of ho to False
+        Set phoCrmReleaseMouse to ho
+        Move ho to ghoReleaseMouse
+
+        Move "STATIC" to wClass
+        Move "RDC unit test" to wName
+        Move (CrmCreateWindow(0, AddressOf(wClass), AddressOf(wName), CRM_WS_POPUP, 0, 0, 60, 20, 0, 0, 0, 0)) to hWnd
+        Set phCrmWindow to hWnd
+    End_Procedure
+
+    Procedure TearDown
+        Integer iVoid
+
+        Move (CrmReleaseCapture()) to iVoid
+        Move (CrmDestroyWindow(phCrmWindow(Self))) to iVoid
+        Send Destroy of (phoCrmReleaseMouse(Self))
+        Move (phoCrmSavedReleaseMouse(Self)) to ghoReleaseMouse
+    End_Procedure
+
+    // Sends OnTimer while the test's window holds the mouse, and the largest button is iWidth by iHeight.
+    // True when the window still holds it afterwards.
+    Function CrmStillHeld Integer iWidth Integer iHeight Returns Boolean
+        Handle hWnd hVoid
+
+        Get phCrmWindow to hWnd
+        Set pimaxwidth of (phoCrmReleaseMouse(Self)) to iWidth
+        Set pimaxheight of (phoCrmReleaseMouse(Self)) to iHeight
+        Move (CrmSetCapture(hWnd)) to hVoid
+        Send Assert (hWnd <> 0 and CrmGetCapture() = hWnd) "The test's window holds the mouse."
+        Send OnTimer of (phoCrmReleaseMouse(Self))
+        Function_Return (CrmGetCapture() = hWnd)
+    End_Function
+
+    { Published = True }
+    Procedure Test_OnTimer_Lets_Go_Of_A_Window_As_Large_As_A_Button
+        Boolean bHeld
+        Get CrmStillHeld 60 20 to bHeld
+        Send AssertFalse bHeld "Exactly the size of the largest button: the mouse is free."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_OnTimer_Leaves_A_Wider_Window_Alone
+        Boolean bHeld
+        Get CrmStillHeld 59 20 to bHeld
+        Send Assert bHeld "One pixel wider than the widest button: it is something else."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_OnTimer_Leaves_A_Higher_Window_Alone
+        Boolean bHeld
+        Get CrmStillHeld 60 19 to bHeld
+        Send Assert bHeld "One pixel higher than the highest button: it is something else."
+    End_Procedure
+
+End_Object
+
+Object oRDCCJGridColumnButton_MoreTests is a cTestFixture
+    Set psTestFixtureName to "cRDCCJGridColumnButton - the icons of the button"
+
+    Property Handle phoCbiSavedReleaseMouse 0
+    Property Handle phoCbiColumn 0
+    Property Integer piCbiImages 0
+    Property String psCbiAdded ""
+
+    // *** What the column asks of its grid ***
+
+    Procedure RegisterColumn Handle hoColumn
+    End_Procedure
+
+    // As the grid does it: an iId of 0 asks for the next number, and the first image gets 1.
+    Function AddImage String sImage Integer iId Returns Integer
+        Set psCbiAdded to (psCbiAdded(Self) + "[" + sImage + "," + String(iId) + "]")
+        If (iId = 0) Begin
+            Get piCbiImages to iId
+            Increment iId
+            Set piCbiImages to iId
+        End
+        Function_Return iId
+    End_Function
+
+    Procedure Setup
+        Handle hoColumn
+
+        // The first column of a program starts a timer, unless there is one: any handle but 0 says there is.
+        Set phoCbiSavedReleaseMouse to ghoReleaseMouse
+        Move Self to ghoReleaseMouse
+        Set piCbiImages to 0
+        Set psCbiAdded to ""
+        Get Create (RefClass(cCJGridColumnButton)) to hoColumn
+        Set phoCbiColumn to hoColumn
+    End_Procedure
+
+    Procedure TearDown
+        Handle hoColumn
+        Get phoCbiColumn to hoColumn
+        If (hoColumn <> 0) Begin
+            Send Destroy of hoColumn
+        End
+        Set phoCbiColumn to 0
+        Move (phoCbiSavedReleaseMouse(Self)) to ghoReleaseMouse
+    End_Procedure
+
+    // The numbers the column has, in the order: all states, normal, hot, pressed, disabled.
+    Function CbiIcons Returns String
+        Handle ho
+        Get phoCbiColumn to ho
+        Function_Return (String(piIconButton(ho)) + "," + String(piIconButtonNormal(ho)) + "," + String(piIconButtonHot(ho)) + "," + String(piIconButtonPressed(ho)) + "," + String(piIconButtonDisabled(ho)))
+    End_Function
+
+    // Numbers no icon has, so that a test sees which of them OnCreateColumn sets.
+    Procedure CbiSetOldNumbers
+        Handle ho
+        Get phoCbiColumn to ho
+        Set piIconButton of ho to 91
+        Set piIconButtonNormal of ho to 92
+        Set piIconButtonHot of ho to 93
+        Set piIconButtonPressed of ho to 94
+        Set piIconButtonDisabled of ho to 95
+    End_Procedure
+
+    // *** OnCreateColumn ***
+
+    { Published = True }
+    Procedure Test_OnCreateColumn_An_Icon_For_Each_State
+        Handle ho
+        Get phoCbiColumn to ho
+        Send CbiSetOldNumbers
+        Set psIconButton of ho to "All.ico"
+        Set psIconButtonNormal of ho to "Normal.ico"
+        Set psIconButtonHot of ho to "Hot.ico"
+        Set psIconButtonPressed of ho to "Pressed.ico"
+        Set psIconButtonDisabled of ho to "Disabled.ico"
+        Send OnCreateColumn of ho
+        Send AssertSAreEqual "[All.ico,0][Normal.ico,0][Hot.ico,0][Pressed.ico,0][Disabled.ico,0]" (psCbiAdded(Self)) "Each is added to the grid once, and asks for the next number."
+        Send AssertSAreEqual "1,2,3,4,5" (CbiIcons(Self)) "Each state keeps the number of its own image."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_OnCreateColumn_Without_Icons
+        Send CbiSetOldNumbers
+        Send OnCreateColumn of (phoCbiColumn(Self))
+        Send AssertSAreEqual "" (psCbiAdded(Self)) "Nothing is added to the grid."
+        Send AssertSAreEqual "-1,-1,-1,-1,-1" (CbiIcons(Self)) "The old numbers are gone: -1 is no icon."
+    End_Procedure
+
+    // Every other state has an icon: the ones between them must not get the number of the one before.
+    { Published = True }
+    Procedure Test_OnCreateColumn_Only_The_Icons_There_Are
+        Handle ho
+        Get phoCbiColumn to ho
+        Send CbiSetOldNumbers
+        Set psIconButtonNormal of ho to "Normal.ico"
+        Set psIconButtonPressed of ho to "Pressed.ico"
+        Send OnCreateColumn of ho
+        Send AssertSAreEqual "[Normal.ico,0][Pressed.ico,0]" (psCbiAdded(Self)) "The two there are."
+        Send AssertSAreEqual "-1,1,-1,2,-1" (CbiIcons(Self)) "The other three have none."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_OnCreateColumn_The_Other_Icons_There_Are
+        Handle ho
+        Get phoCbiColumn to ho
+        Send CbiSetOldNumbers
+        Set psIconButton of ho to "All.ico"
+        Set psIconButtonHot of ho to "Hot.ico"
+        Set psIconButtonDisabled of ho to "Disabled.ico"
+        Send OnCreateColumn of ho
+        Send AssertSAreEqual "[All.ico,0][Hot.ico,0][Disabled.ico,0]" (psCbiAdded(Self)) "The three there are."
+        Send AssertSAreEqual "1,-1,2,-1,3" (CbiIcons(Self)) "Normal and pressed have none."
+    End_Procedure
+
+End_Object

@@ -1,0 +1,1119 @@
+// oRDCCreateProcess-Tests.pkg - RDCCreateProcess, and the three launchers that start their programs through it:
+// gStartProgram (StartProg.pkg), cRDCAsyncProcess (here through RDCRunProgramBounded) and
+// cRDCExternalProgramResult. And the launches through the Windows shell instead, RDCShellExecuteEx and
+// RDCRunProgramWait (RDCRunProgram.pkg): the same folder, in the path of the program they start and in its
+// parameters.
+//
+// From DataFlex 20 the test folder's name holds letters that no Western ANSI code page has - a Polish L with
+// stroke, a z with acute and two Chinese characters - so a launcher that still went through CreateProcessA
+// would hand cmd.exe something else for them, and cmd could neither make the folder nor start in it. The
+// Chinese characters are the ones that decide it: Windows maps a Polish letter its code page lacks to the
+// nearest Latin one, a valid folder name, so with Polish letters alone the old code could pass by making, and
+// then finding, a DIFFERENT folder. GetFileAttributesW looks for the folder by its real name, apart from any
+// launcher.
+//
+// Before DataFlex 20 a string is OEM and cannot hold those letters. The folder has a plain name there, and the
+// tests only prove that the launchers still start a program in a folder.
+//
+// Everything happens in one folder of the test's own under TEMP, which cmd.exe makes and removes.
+
+Use DFUnit\Fixturing\Fixture.pkg
+#IF (!@ >= 200)
+Use UnitTestProcesses.pkg     // first: its stand-ins must be there before StartProg.pkg brings Windows' own
+#ENDIF
+Use StartProg.pkg
+// No progress bar class here, on purpose: this test program has none, so it also shows that cRDCAsyncProcess.pkg
+// compiles without one (until 1.0.15 it stopped with error 4306 on piMaximum and piPosition).
+Use cRDCAsyncProcess.pkg
+Use cRDCExternalProgramResult.pkg
+Use RDCRunProgram.pkg
+
+// SEE_MASK_FLAG_NO_UI: a launch the shell refuses comes back as False, without a message box from Windows.
+Define RDCTest_SEE_MASK_FLAG_NO_UI for 1024
+
+// The test's own look at the folder, by its wide name. -1 (INVALID_FILE_ATTRIBUTES) when there is none.
+#IF (!@ >= 200)
+#IFNDEF get_RDCTest_GetFileAttributesW
+    External_Function RDCTest_GetFileAttributesW "GetFileAttributesW" Kernel32.dll ;
+        Pointer lpFileName ;
+        Returns Integer
+#ENDIF
+// The machine's ANSI code page.
+#IFNDEF get_RDCTest_GetACP
+    External_Function RDCTest_GetACP "GetACP" Kernel32.dll Returns UInteger
+#ENDIF
+#ENDIF
+
+// One Pointer: 4 bytes in a 32-bit program, 8 in a 64-bit one. The struct-size test takes the bitness from this,
+// not from IS$WIN64 - the symbol the padding it checks depends on.
+#IFNDEF _struct_tRDCTestOnePointer
+Struct tRDCTestOnePointer
+    Pointer p
+End_Struct
+#ENDIF
+
+Object oRDCCreateProcess_Tests is a cTestFixture
+    Set psTestFixtureName to "RDCCreateProcess - a program starts in a folder with any name"
+
+    Property String  psBaseFolder     ""
+    Property String  psTestFolder     ""
+    Property Integer piMakeFolderExit -99
+
+    // The test folder's name. From DataFlex 20 it is built from its UTF-8 bytes, so this source stays ASCII.
+    Function TestFolderName Returns String
+#IF (!@ < 200)
+        Function_Return "RDC plain folder"
+#ELSE
+        UChar[] aBytes
+
+        Move 197 to aBytes[0]     // C5 81    L with stroke, U+0141
+        Move 129 to aBytes[1]
+        Move 195 to aBytes[2]     // C3 B3    o with acute, U+00F3
+        Move 179 to aBytes[3]
+        Move 100 to aBytes[4]     // 64       d
+        Move 197 to aBytes[5]     // C5 BA    z with acute, U+017A
+        Move 186 to aBytes[6]
+        Move 32  to aBytes[7]     // 20       a space
+        Move 228 to aBytes[8]     // E4 B8 AD U+4E2D
+        Move 184 to aBytes[9]
+        Move 173 to aBytes[10]
+        Move 230 to aBytes[11]    // E6 96 87 U+6587
+        Move 150 to aBytes[12]
+        Move 135 to aBytes[13]
+        Function_Return ("RDC " + UCharArrayToString(aBytes))
+#ENDIF
+    End_Function
+
+    // cmd.exe makes the folder, a file in it, and the script run.cmd, which writes the file its parameter names
+    // beside itself (%~dp0 is the script's own folder). The folder's name travels on cmd's command line -
+    // through RDCRunProgramBounded, cRDCAsyncProcess.StartProcess and RDCCreateProcess - so a launcher that
+    // loses a character makes no folder at all, or another one.
+    Procedure Setup
+        String  sTemp sBase sFolder
+        Integer iChildExit
+
+        Get_Environment "TEMP" to sTemp
+        If (Right(sTemp, 1) <> "\") Begin
+            Move (sTemp + "\") to sTemp
+        End
+        Move (sTemp + "RDCCreateProcessTest") to sBase
+        Move (sBase + "\" + TestFolderName(Self)) to sFolder
+        Set psBaseFolder to sBase
+        Set psTestFolder to sFolder
+
+        Move (RDCRunProgramBounded("cmd.exe", ('/c mkdir "' + sFolder + '" 2>nul & echo ok> "' + sFolder + '\marker.txt" & echo @echo ok^> "%~dp0%~1"> "' + sFolder + '\run.cmd"'), ".", 30)) to iChildExit
+        Set piMakeFolderExit to iChildExit
+    End_Procedure
+
+    // Removes the test's own folder under TEMP - and nothing when TEMP was not found (no drive in the path).
+    Procedure TearDown
+        String  sBase
+        Integer iVoid
+
+        Get psBaseFolder to sBase
+        If (Mid(sBase, 1, 2) = ":" and Right(sBase, 21) = "\RDCCreateProcessTest") Begin
+            Move (RDCRunProgramBounded("cmd.exe", ('/c rmdir /s /q "' + sBase + '"'), ".", 30)) to iVoid
+        End
+    End_Procedure
+
+#IF (!@ >= 200)
+    // The name is the 14 bytes it was built from, so no conversion has turned it into other letters before
+    // any launcher sees it.
+    { Published=True }
+    Procedure Test_The_Folder_Name_Is_The_UTF8_It_Was_Built_From
+        UChar[] aBytes
+
+        Move (StringToUCharArray(TestFolderName(Self))) to aBytes
+        Send AssertIAreEqual 18 (SizeOfArray(aBytes)) "'RDC ' and 14 bytes of UTF-8."
+        If (SizeOfArray(aBytes) = 18) Begin
+            Send AssertIAreEqual 197 aBytes[4]  "The L with stroke starts with byte C5."
+            Send AssertIAreEqual 228 aBytes[12] "The first Chinese character starts with byte E4."
+        End
+    End_Procedure
+#ENDIF
+
+    // cmd.exe made the folder, and made it under its real name.
+    { Published=True }
+    Procedure Test_A_Child_Makes_The_Folder_Under_Its_Real_Name
+#IF (!@ >= 200)
+        Integer iAttr
+        WString wFolder
+#ENDIF
+
+        Send AssertIAreEqual 0 (piMakeFolderExit(Self)) "cmd.exe made the folder and the file in it."
+#IF (!@ >= 200)
+        Move (psTestFolder(Self)) to wFolder
+        Move (RDCTest_GetFileAttributesW(AddressOf(wFolder))) to iAttr
+        Send Assert (iAttr <> -1 and (iAttr iand 16) <> 0) "A folder of exactly that name exists (FILE_ATTRIBUTE_DIRECTORY)."
+#ENDIF
+    End_Procedure
+
+    // The folder as the WORKING folder: Windows refuses a folder that does not exist (error 267), so a lost
+    // character shows as -1, "did not start".
+    { Published=True }
+    Procedure Test_cRDCAsyncProcess_Starts_In_The_Folder
+        Integer iChildExit
+
+        Move (RDCRunProgramBounded("cmd.exe", "/c if exist marker.txt (exit 0) else (exit 7)", psTestFolder(Self), 30)) to iChildExit
+        Send AssertIAreEqual 0 iChildExit "cmd.exe started in the folder and found the file there (-1: it could not start)."
+    End_Procedure
+
+    { Published=True }
+    Procedure Test_gStartProgram_Starts_In_The_Folder
+        Integer iChildExit
+
+        Move (gStartProgram("cmd.exe", "/c if exist marker.txt (exit 0) else (exit 7)", psTestFolder(Self), False, True)) to iChildExit
+        Send AssertIAreEqual 0 iChildExit "cmd.exe started in the folder and found the file there (-1: it could not start)."
+    End_Procedure
+
+    { Published=True }
+    Procedure Test_cRDCExternalProgramResult_Starts_In_The_Folder
+        Integer  iChildExit
+        String[] asOutput
+
+        Get ExternalProgramResult of ghoExternalProgramResult "cmd.exe" "/c if exist marker.txt (echo found& exit 0) else (echo missing& exit 7)" (psTestFolder(Self)) (&asOutput) to iChildExit
+        Send AssertIAreEqual 0 iChildExit "cmd.exe started in the folder and found the file there (-1: it could not start)."
+        If (SizeOfArray(asOutput) > 0) Begin
+            Send AssertSAreEqual "found" (Trim(asOutput[0])) "Its output came back through the pipe."
+        End
+        Else Begin
+            Send Assert False "Its output came back through the pipe."
+        End
+    End_Procedure
+
+#IF (!@ >= 200)
+    // Writes the bytes as one line of the file sFileName in the test folder. A DataFlex 20 channel writes a string's
+    // bytes as they are, so these need not be UTF-8.
+    Procedure WriteLineOfBytes String sFileName UChar[] aBytes
+        Integer iCh
+
+        Get Seq_New_Channel to iCh
+        Direct_Output channel iCh (psTestFolder(Self) + "\" + sFileName)
+        Writeln channel iCh (UCharArrayToString(aBytes))
+        Close_Output channel iCh
+        Send Seq_Release_Channel iCh
+    End_Procedure
+
+    // A program writes its own bytes - here "type" writes the bytes of two files: a-ring, a-umlaut, o-umlaut in
+    // the Windows code page (E5 E4 F6) and in UTF-8. Each comes back as the DataFlex string for those letters.
+    // (AnsiToOem made other letters of both until 1.0.19.) The code-page line is read in the machine's ANSI code
+    // page, so it is checked where that is 1252, the Western one.
+    { Published=True }
+    Procedure Test_cRDCExternalProgramResult_Decodes_Each_Line
+        Integer  iChildExit
+        String   sExpected
+        String[] asOutput
+        UChar[]  aAnsi aUtf8
+
+        Move 229 to aAnsi[0]
+        Move 228 to aAnsi[1]
+        Move 246 to aAnsi[2]
+        Move 195 to aUtf8[0]
+        Move 165 to aUtf8[1]
+        Move 195 to aUtf8[2]
+        Move 164 to aUtf8[3]
+        Move 195 to aUtf8[4]
+        Move 182 to aUtf8[5]
+        Move (UCharArrayToString(aUtf8)) to sExpected
+        Send WriteLineOfBytes "ansi.txt" aAnsi
+        Send WriteLineOfBytes "utf8.txt" aUtf8
+
+        Get ExternalProgramResult of ghoExternalProgramResult "cmd.exe" "/c type ansi.txt & type utf8.txt" (psTestFolder(Self)) (&asOutput) to iChildExit
+        Send AssertIAreEqual 0 iChildExit "cmd.exe typed the two files (-1: it could not start)."
+        If (SizeOfArray(asOutput) >= 2) Begin
+            If (RDCTest_GetACP() = 1252) Begin
+                Send AssertSAreEqual sExpected asOutput[0] "The code-page line."
+            End
+            Send AssertSAreEqual sExpected asOutput[1] "The UTF-8 line, as it is."
+        End
+        Else Begin
+            Send Assert False "Two lines came back through the pipe."
+        End
+    End_Procedure
+#ENDIF
+
+    // Waits for a process RDCShellExecuteEx started - at most 30 seconds, so a test cannot hang - and closes it.
+    Procedure WaitForTheShellsChild Handle hProcess
+        Integer iVoid
+
+        If (hProcess <> 0) Begin
+            Move (WaitForSingleObjectEf(hProcess, 30000)) to iVoid
+            Move (CloseHandleEf(hProcess)) to iVoid
+        End
+    End_Procedure
+
+    // The folder's name in the path of the PROGRAM the shell starts: the script in the folder. Through the ANSI
+    // ShellExecuteEx the Chinese characters reached the shell as '?', and it found no such file.
+    { Published=True }
+    Procedure Test_RDCShellExecuteEx_Starts_A_Script_In_The_Folder
+        Boolean bStarted
+        Handle  hProcess
+        Integer iChildExit
+
+        Move (RDCShellExecuteEx((psTestFolder(Self) + "\run.cmd"), "shell.txt", (RDC_SEE_MASK_NOCLOSEPROCESS + RDCTest_SEE_MASK_FLAG_NO_UI), 0, &hProcess)) to bStarted
+        Send WaitForTheShellsChild hProcess
+        Send Assert bStarted "The shell found the script under the folder's real name and started it."
+        Send Assert (hProcess <> 0) "The started process's handle came back."
+        Move (RDCRunProgramBounded("cmd.exe", "/c if exist shell.txt (exit 0) else (exit 7)", psTestFolder(Self), 30)) to iChildExit
+        Send AssertIAreEqual 0 iChildExit "The script ran and wrote its file in the folder."
+    End_Procedure
+
+    // RDCRunProgramWait starting the script in the folder. It waits, so the script's file is there as soon as it
+    // returns. The same launch with SEE_MASK_FLAG_NO_UI goes first: RDCRunProgramWait asks for no such flag, so a
+    // shell that could not find the script would put Windows' message box on the screen and hold the run there.
+    { Published=True }
+    Procedure Test_RDCRunProgramWait_Starts_A_Script_In_The_Folder
+        Boolean bStarted
+        Handle  hProcess
+        Integer iChildExit
+        String  sScript
+
+        Move (psTestFolder(Self) + "\run.cmd") to sScript
+        Move (RDCShellExecuteEx(sScript, "probe.txt", (RDC_SEE_MASK_NOCLOSEPROCESS + RDCTest_SEE_MASK_FLAG_NO_UI), 0, &hProcess)) to bStarted
+        Send WaitForTheShellsChild hProcess
+        If (bStarted = False) Begin
+            Send Assert False "The shell could not find the script, so RDCRunProgramWait was not tried."
+            Procedure_Return
+        End
+
+        Send RDCRunProgramWait sScript "wait.txt"
+        Move (RDCRunProgramBounded("cmd.exe", "/c if exist wait.txt (exit 0) else (exit 7)", psTestFolder(Self), 30)) to iChildExit
+        Send AssertIAreEqual 0 iChildExit "The script ran, and its file was there when RDCRunProgramWait returned."
+    End_Procedure
+
+    // The folder's name in the PARAMETERS: cmd.exe writes a file into the folder. Through the ANSI ShellExecuteEx
+    // the Chinese characters reached cmd as '?', and cmd wrote no file.
+    { Published=True }
+    Procedure Test_RDCRunProgramWait_Hands_The_Folder_Name_To_The_Program
+        Integer iChildExit
+
+        Send RDCRunProgramWait "cmd.exe" ('/c echo ok> "' + psTestFolder(Self) + '\param.txt"')
+        Move (RDCRunProgramBounded("cmd.exe", "/c if exist param.txt (exit 0) else (exit 7)", psTestFolder(Self), 30)) to iChildExit
+        Send AssertIAreEqual 0 iChildExit "cmd.exe got the folder's real name and wrote its file there."
+    End_Procedure
+
+    // Each struct the launchers hand Windows is exactly as long as Windows' own, in a 32-bit and in a 64-bit
+    // program. DataFlex packs a struct with no gaps, so in a 64-bit program SECURITY_ATTRIBUTES was 13 bytes and
+    // STARTUPINFO 96 until the structs got the gaps Windows has.
+    { Published=True }
+    Procedure Test_The_Structs_Have_The_Sizes_Windows_Has
+        Integer iSecurity iStartup iProcess iShell
+
+        If (SizeOfType(tRDCTestOnePointer) = 8) Begin
+            Move 24  to iSecurity
+            Move 104 to iStartup
+            Move 24  to iProcess
+            Move 112 to iShell
+        End
+        Else Begin
+            Move 12  to iSecurity
+            Move 68  to iStartup
+            Move 16  to iProcess
+            Move 60  to iShell
+        End
+        Send AssertIAreEqual iShell    (SizeOfType(tRDCShellExecuteInfo))       "SHELLEXECUTEINFO, RDCRunProgram.pkg."
+        Send AssertIAreEqual iSecurity (SizeOfType(tWinSecurityAttributes))     "SECURITY_ATTRIBUTES, StartProg.pkg."
+        Send AssertIAreEqual iStartup  (SizeOfType(tStartInfo))                 "STARTUPINFO, StartProg.pkg."
+        Send AssertIAreEqual iProcess  (SizeOfType(tProcessInfo))               "PROCESS_INFORMATION, StartProg.pkg."
+        Send AssertIAreEqual iSecurity (SizeOfType(tEPR_WinSecurityAttributes)) "SECURITY_ATTRIBUTES, cRDCExternalProgramResult.pkg."
+        Send AssertIAreEqual iStartup  (SizeOfType(tEPR_StartInfo))             "STARTUPINFO, cRDCExternalProgramResult.pkg."
+        Send AssertIAreEqual iProcess  (SizeOfType(tEPR_ProcessInfo))           "PROCESS_INFORMATION, cRDCExternalProgramResult.pkg."
+    End_Procedure
+
+    // A program that is not there: False, and the reason Windows gave - read before anything could overwrite it.
+    { Published=True }
+    Procedure Test_RDCCreateProcess_Says_Why_A_Program_Did_Not_Start
+        Boolean      bCreated
+        Integer      iError
+        String       sCmd
+        tStartInfo   StartInfo
+        tProcessInfo ProcessInfo
+
+        Move (SizeOfType(tStartInfo)) to StartInfo.cb
+        Move ('"' + psBaseFolder(Self) + '\NoSuchProgram.exe"') to sCmd
+        Move (RDCCreateProcess(sCmd, ".", False, 0, AddressOf(StartInfo), AddressOf(ProcessInfo), &iError)) to bCreated
+        Send AssertFalse bCreated "No process was created."
+        Send AssertIAreEqual 2 iError "ERROR_FILE_NOT_FOUND."
+    End_Procedure
+
+End_Object
+
+#IF (!@ >= 200)
+// The status panel and its progress bar, as far as RDCRunProgramBounded asks them.
+Class cRDCTestStatusPanel is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Boolean pbShowing True
+        Property Integer piChecks 0
+    End_Procedure
+
+    Function Active_State Returns Integer
+        Function_Return (pbShowing(Self))
+    End_Function
+
+    Function Check_StatusPanel Returns Integer
+        Set piChecks to (piChecks(Self) + 1)
+        Function_Return 0
+    End_Function
+End_Class
+
+Class cRDCTestProgressBar is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Integer piMaximum 0
+        Property Integer piTestPosition 0
+        Property String psPositions ""
+    End_Procedure
+
+    Function piPosition Returns Integer
+        Function_Return (piTestPosition(Self))
+    End_Function
+
+    Procedure Set piPosition Integer iPos
+        Set piTestPosition to iPos
+        Set psPositions to (psPositions(Self) + String(iPos) + " ")
+    End_Procedure
+End_Class
+
+Object oRDCLaunchers_MoreTests is a cTestFixture
+    Set psTestFixtureName to "RDC launchers - every way through them"
+
+    Property String  psFolder ""
+    // What the launcher asked Windows for: the last start only.
+    Property Boolean pbLetItStart True
+    Property Integer piStarts 0
+    Property String  psCmdLine ""
+    Property String  psWorkDir ""
+    Property Integer piInherit -1
+    Property DWord   pdwFlags 0
+    Property tStartInfo ptStartup
+    // The first process that was started.
+    Property DWord   pdwProcessId 0
+    Property Handle  phoSavedPanel 0
+    Property Handle  phoSavedBar 0
+
+    // One folder for all the tests, with the number of this process in its name: two runs can go on at the same time.
+    Procedure SetupOneTime
+        String sFolder
+
+        Get vGetTempPath to sFolder
+        Get vFolderFormat sFolder to sFolder
+        Set psFolder to (sFolder + "RDCLaunchersTest" + String(UT_GetCurrentProcessId()))
+        Make_Directory (psFolder(Self))
+    End_Procedure
+
+    // A program a test did not wait for may still be in the folder: it gets five seconds to leave it.
+    Procedure TearDownOneTime
+        WString wFolder
+        Integer iTry iDone iVoid
+
+        Move (psFolder(Self)) to wFolder
+        Move 0 to iDone
+        For iTry from 1 to 50
+            If (iDone = 0) Begin
+                Move (UT_RemoveDirectory(AddressOf(wFolder))) to iDone
+                If (iDone = 0) Begin
+                    Move (SleepEf(100)) to iVoid
+                End
+            End
+        Loop
+    End_Procedure
+
+    Procedure Setup
+        Set pbLetItStart to True
+        Set piStarts to 0
+        Set psCmdLine to ""
+        Set psWorkDir to ""
+        Set piInherit to -1
+        Set pdwFlags to 0
+        Set pdwProcessId to 0
+        Set phoSavedPanel to ghoStatusPanel
+        Set phoSavedBar to ghoProgressBar
+        Move 0 to ghoStatusPanel
+        Move 0 to ghoProgressBar
+        Move Self to ghoUnitTestCreateProcess
+    End_Procedure
+
+    Procedure TearDown
+        String sFile
+
+        Move 0 to ghoUnitTestCreateProcess
+        Move 0 to giUnitTestExitCodeFails
+        Move False to gbUnitTestPipeFails
+        Move False to gbUnitTestPeekFails
+        Get phoSavedPanel to ghoStatusPanel
+        Get phoSavedBar to ghoProgressBar
+        Move (psFolder(Self) + "\output.txt") to sFile
+        If (vFilePathExists(sFile)) Begin
+            EraseFile sFile
+        End
+    End_Procedure
+
+    // The text at an address: UTF-16, with a zero after it.
+    Function TextAt Pointer pText Returns String
+        WString wText
+        Integer iChars
+        Boolean bVoid
+
+        If (pText = 0) Begin
+            Function_Return "(none)"
+        End
+        Move (RDCTest_lstrlenW(pText)) to iChars
+        Move (ZeroString(iChars + 1)) to wText
+        Move (MemCopy(AddressOf(wText), pText, (iChars * 2))) to bVoid
+        Function_Return (CString(wText))
+    End_Function
+
+    Function OnTestCreateProcess Pointer pCmdLine Pointer pWorkDir Integer bInherit DWord dwFlags Pointer pStartup Returns Boolean
+        tStartInfo tStartup
+        Boolean bVoid
+
+        Set piStarts to (piStarts(Self) + 1)
+        If (piStarts(Self) > 1) Begin
+            Function_Return True        // taskkill, which RDCRunProgramBounded starts at its deadline
+        End
+        Move (MemCopy(AddressOf(tStartup), pStartup, SizeOfType(tStartInfo))) to bVoid
+        Set ptStartup to tStartup
+        Set psCmdLine to (TextAt(Self, pCmdLine))
+        Set psWorkDir to (TextAt(Self, pWorkDir))
+        Set piInherit to bInherit
+        Set pdwFlags to dwFlags
+        Function_Return (pbLetItStart(Self))
+    End_Function
+
+    Procedure OnTestProcessCreated Pointer pProcessInformation
+        tProcessInfo tInfo
+        Boolean bVoid
+
+        If (pdwProcessId(Self) = 0) Begin
+            Move (MemCopy(AddressOf(tInfo), pProcessInformation, SizeOfType(tProcessInfo))) to bVoid
+            Set pdwProcessId to tInfo.dwProcessId
+        End
+    End_Procedure
+
+    // The exit code of the process that was started, once it has ended: -1 when it is gone, -2 when it still runs
+    // after ten seconds. 1052672 is PROCESS_QUERY_LIMITED_INFORMATION and SYNCHRONIZE.
+    Function WaitForStartedProcess Handle hProcess Returns Integer
+        DWord dwExitCode
+        Integer iVoid iWait
+
+        If (hProcess = 0) Begin
+            Function_Return -1
+        End
+        Move 0 to dwExitCode
+        Move (WaitForSingleObjectEf(hProcess, 10000)) to iWait
+        Move (UT_GetExitCodeProcess(hProcess, AddressOf(dwExitCode))) to iVoid
+        If (iWait <> 0) Begin
+            Function_Return -2
+        End
+        Function_Return dwExitCode
+    End_Function
+
+    // *** RDCCreateProcess itself ***
+
+    // Calls it with a struct of its own, which hides the window. iError goes in as 99, so a 0 comes from the function.
+    Function StartItself String sCmdLine String sWorkDir Boolean bInherit DWord dwFlags Integer ByRef iError tProcessInfo ByRef tInfo Returns Boolean
+        tStartInfo tStartup
+        tProcessInfo tStarted
+        Integer iLastError
+        Boolean bCreated
+
+        Move (SizeOfType(tStartInfo)) to tStartup.cb
+        Move STARTF_USESHOWWINDOW to tStartup.dwFlags
+        Move SW_HIDE to tStartup.wShowWindow
+        Move 99 to iLastError
+        Move (RDCCreateProcess(sCmdLine, sWorkDir, bInherit, dwFlags, AddressOf(tStartup), AddressOf(tStarted), &iLastError)) to bCreated
+        Move iLastError to iError
+        Move tStarted to tInfo
+        Function_Return bCreated
+    End_Function
+
+    // The folder Windows is asked for. No program starts: the stand-in for CreateProcessW says no.
+    Function FolderAskedFor String sWorkDir Returns String
+        tProcessInfo tInfo
+        Integer iError
+        Boolean bVoid
+
+        Set pbLetItStart to False
+        Set piStarts to 0
+        Get StartItself "tool.exe" sWorkDir False 0 (&iError) (&tInfo) to bVoid
+        Function_Return (psWorkDir(Self))
+    End_Function
+
+    { Published = True }
+    Procedure Test_RDCCreateProcess_No_Folder_Is_The_Current_One
+        Send AssertSAreEqual "(none)" (FolderAskedFor(Self, "")) "An empty folder."
+        Send AssertSAreEqual "(none)" (FolderAskedFor(Self, "   ")) "Spaces."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_RDCCreateProcess_A_Dot_Is_The_Current_Folder
+        Send AssertSAreEqual "(none)" (FolderAskedFor(Self, ".")) "A dot."
+        Send AssertSAreEqual "(none)" (FolderAskedFor(Self, " . ")) "A dot with spaces around it."
+    End_Procedure
+
+    // Only a dot alone is the current folder: the others are folders like any other.
+    { Published = True }
+    Procedure Test_RDCCreateProcess_A_Folder_Goes_As_It_Is
+        Send AssertSAreEqual "C:\My Work" (FolderAskedFor(Self, "C:\My Work")) "A path with a space."
+        Send AssertSAreEqual ".." (FolderAskedFor(Self, "..")) "The folder above."
+        Send AssertSAreEqual ".\Sub" (FolderAskedFor(Self, ".\Sub")) "A folder below."
+    End_Procedure
+
+    // It adds no quotes and no parameter: that is for its callers.
+    { Published = True }
+    Procedure Test_RDCCreateProcess_Hands_On_What_It_Gets
+        tProcessInfo tInfo
+        tStartInfo tStartup
+        Integer iError
+        Boolean bVoid
+
+        Set pbLetItStart to False
+        Get StartItself 'C:\My Tools\tool.exe "one two"' "" True CREATE_NO_WINDOW (&iError) (&tInfo) to bVoid
+        Get ptStartup to tStartup
+        Send AssertSAreEqual 'C:\My Tools\tool.exe "one two"' (psCmdLine(Self)) "The command line."
+        Send AssertIAreEqual 1 (piInherit(Self)) "The handles are inherited."
+        Send AssertIAreEqual CREATE_NO_WINDOW (pdwFlags(Self)) "The flags."
+        Send AssertIAreEqual (SizeOfType(tStartInfo)) tStartup.cb "The caller's own STARTUPINFO."
+        Send AssertIAreEqual STARTF_USESHOWWINDOW tStartup.dwFlags "With what is in it."
+        Set piStarts to 0
+        Get StartItself "tool.exe" "" False 0 (&iError) (&tInfo) to bVoid
+        Send AssertIAreEqual 0 (piInherit(Self)) "The handles are not inherited."
+        Send AssertIAreEqual 0 (pdwFlags(Self)) "No flags."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_RDCCreateProcess_True_When_The_Program_Started
+        tProcessInfo tInfo
+        Integer iError iExitCode iVoid
+        Boolean bCreated
+
+        Get StartItself 'cmd.exe /c exit 42' (psFolder(Self)) False CREATE_NO_WINDOW (&iError) (&tInfo) to bCreated
+        Get WaitForStartedProcess tInfo.hProcess to iExitCode
+        If (tInfo.hProcess <> 0) Begin
+            Move (CloseHandleEf(tInfo.hProcess)) to iVoid
+        End
+        If (tInfo.hThread <> 0) Begin
+            Move (CloseHandleEf(tInfo.hThread)) to iVoid
+        End
+        Send Assert bCreated "Windows made the process."
+        Send AssertIAreEqual 0 iError "No error, whatever was in the variable before."
+        Send Assert (tInfo.hThread <> 0) "The caller gets the handle of the thread."
+        Send AssertIAreEqual 42 iExitCode "And of the process: it is the program that was asked for."
+    End_Procedure
+
+    // The program is there, the folder is not: another error than for a program that is not there.
+    { Published = True }
+    Procedure Test_RDCCreateProcess_A_Folder_That_Is_Not_There
+        tProcessInfo tInfo
+        Integer iError
+        Boolean bCreated
+
+        Get StartItself 'cmd.exe /c exit 42' (psFolder(Self) + "\NoSuchFolder") False CREATE_NO_WINDOW (&iError) (&tInfo) to bCreated
+        Send AssertFalse bCreated "No process was created."
+        Send AssertIAreEqual 267 iError "ERROR_DIRECTORY."
+        Send Assert (tInfo.hProcess = 0) "There is no handle to close."
+    End_Procedure
+
+    // *** gStartProgram ***
+
+    // What it asks Windows for. No program starts: the stand-in for CreateProcessW says no.
+    Procedure AssertStartCommand String sCommand String sExpected
+        Integer iResult
+
+        Set pbLetItStart to False
+        Set piStarts to 0
+        Get gStartProgram sCommand "one two" "C:\Work" False False to iResult
+        Send AssertSAreEqual sExpected (psCmdLine(Self)) "The command line."
+        Send AssertIAreEqual -1 iResult "The start failed."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_gStartProgram_Puts_Quotes_Around_The_Command
+        Send AssertStartCommand "C:\My Tools\tool.exe" '"C:\My Tools\tool.exe" one two'
+        Send AssertSAreEqual "C:\Work" (psWorkDir(Self)) "The folder."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_gStartProgram_Leaves_A_Command_In_Quotes_As_It_Is
+        Send AssertStartCommand '"C:\My Tools\tool.exe"' '"C:\My Tools\tool.exe" one two'
+        Send AssertStartCommand "'tool.exe'" "'tool.exe' one two"
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_gStartProgram_The_Window_Is_Shown_Or_Hidden
+        tStartInfo tStartup
+        Integer iVoid
+
+        Set pbLetItStart to False
+        Get gStartProgram "tool.exe" "" "" True False to iVoid
+        Get ptStartup to tStartup
+        Send AssertIAreEqual SW_SHOW tStartup.wShowWindow "Visible."
+        Send AssertIAreEqual STARTF_USESHOWWINDOW tStartup.dwFlags "Windows is told to use it."
+        Set piStarts to 0
+        Get gStartProgram "tool.exe" "" "" False False to iVoid
+        Get ptStartup to tStartup
+        Send AssertIAreEqual SW_HIDE tStartup.wShowWindow "Hidden."
+        Send AssertSAreEqual "(none)" (psWorkDir(Self)) "No folder named: the current one."
+    End_Procedure
+
+    // The same as above, with Windows itself saying no.
+    { Published = True }
+    Procedure Test_gStartProgram_A_Program_That_Is_Not_There
+        Integer iWaiting iNotWaiting
+
+        Get gStartProgram (psFolder(Self) + "\NoSuchProgram.exe") "" "" False True to iWaiting
+        Get gStartProgram (psFolder(Self) + "\NoSuchProgram.exe") "" "" False False to iNotWaiting
+        Send AssertIAreEqual -1 iWaiting "Waiting for it."
+        Send AssertIAreEqual -1 iNotWaiting "Not waiting for it."
+    End_Procedure
+
+    // The program takes about a second, so it is still running when it is asked the first time.
+    { Published = True }
+    Procedure Test_gStartProgram_Waits_And_Gives_The_Exit_Code
+        Integer iResult
+
+        Get gStartProgram "cmd.exe" "/c ping -n 2 127.0.0.1 >nul & exit 42" "" False True to iResult
+        Send AssertIAreEqual 42 iResult "The exit code, known only when the program has ended."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_gStartProgram_Without_Waiting_Gives_The_Process_Id
+        Integer iResult iExitCode iVoid
+        Handle hProcess
+        DWord dwNow
+
+        Move 0 to dwNow
+        Get gStartProgram "cmd.exe" "/c ping -n 2 127.0.0.1 >nul & exit 42" "" False False to iResult
+        Move (OpenProcessEf(1052672, 0, iResult)) to hProcess
+        If (hProcess <> 0) Begin
+            Move (UT_GetExitCodeProcess(hProcess, AddressOf(dwNow))) to iVoid
+        End
+        Get WaitForStartedProcess hProcess to iExitCode
+        If (hProcess <> 0) Begin
+            Move (CloseHandleEf(hProcess)) to iVoid
+        End
+        Send AssertIAreEqual (pdwProcessId(Self)) iResult "The id Windows gave the process."
+        Send AssertIAreEqual STILL_ACTIVE dwNow "The program was still running when gStartProgram returned."
+        Send AssertIAreEqual 42 iExitCode "It is the program that was asked for."
+    End_Procedure
+
+    // The program would answer 42; 0 is what gStartProgram says when Windows does not give the exit code.
+    { Published = True }
+    Procedure Test_gStartProgram_The_Exit_Code_Cannot_Be_Read
+        Integer iFirst iLater
+
+        Move 1 to giUnitTestExitCodeFails
+        Get gStartProgram "cmd.exe" "/c exit 42" "" False True to iFirst
+        Move 2 to giUnitTestExitCodeFails
+        Get gStartProgram "cmd.exe" "/c ping -n 2 127.0.0.1 >nul & exit 42" "" False True to iLater
+        Send AssertIAreEqual 0 iFirst "It fails the first time."
+        Send AssertIAreEqual 0 iLater "It fails while the program is running."
+        Send AssertIAreEqual 0 giUnitTestExitCodeFails "Both failures were met."
+    End_Procedure
+
+    // Five rounds of each way out; one handle left behind by a way would be five.
+    { Published = True }
+    Procedure Test_gStartProgram_Closes_Its_Handles
+        Integer iRound iVoid iBefore iAfter
+
+        Get gStartProgram "cmd.exe" "/c exit 0" "" False True to iVoid
+        Get UnitTestHandleCount to iBefore
+        For iRound from 1 to 5
+            Get gStartProgram "cmd.exe" "/c exit 0" "" False True to iVoid
+            Get gStartProgram "cmd.exe" "/c exit 0" "" False False to iVoid
+            Move 1 to giUnitTestExitCodeFails
+            Get gStartProgram "cmd.exe" "/c exit 0" "" False True to iVoid
+        Loop
+        Get UnitTestHandleCount to iAfter
+        Send Assert (iAfter < (iBefore + 5)) ("Open handles before and after:" * String(iBefore) * String(iAfter))
+    End_Procedure
+
+    // *** ExternalProgramResult ***
+
+    Function RunExternal String sCommand String sParams String[] ByRef asOutput Returns Integer
+        Integer iResult
+        String[] asResult
+
+        Get ExternalProgramResult of ghoExternalProgramResult sCommand sParams (psFolder(Self)) (&asResult) to iResult
+        Move asResult to asOutput
+        Function_Return iResult
+    End_Function
+
+    // The lines a program wrote, with | between them. The last one is what came after the last line end: nothing.
+    Function OutputOf String sParams Returns String
+        String[] asOutput
+        String sLines
+        Integer iVoid iLine
+
+        Get RunExternal "cmd.exe" sParams (&asOutput) to iVoid
+        For iLine from 0 to (SizeOfArray(asOutput) - 1)
+            If (iLine > 0) Begin
+                Move (sLines + "|") to sLines
+            End
+            Move (sLines + asOutput[iLine]) to sLines
+        Loop
+        Function_Return sLines
+    End_Function
+
+    // A file with these bytes, for the program "type" to write.
+    Procedure WriteOutputFile UChar[] aBytes
+        Integer iChannel
+        String sFile
+
+        Move (psFolder(Self) + "\output.txt") to sFile
+        Get Seq_New_Channel to iChannel
+        Direct_Output channel iChannel ("binary:" + sFile)
+        Write channel iChannel aBytes
+        Close_Output channel iChannel
+        Send Seq_Release_Channel iChannel
+    End_Procedure
+
+    // iCount times the letter x, then the bytes.
+    Function LettersThen Integer iCount UChar[] aEnd Returns UChar[]
+        UChar[] aBytes
+        Integer iByte
+
+        For iByte from 0 to (iCount - 1)
+            Move 120 to aBytes[iByte]
+        Loop
+        For iByte from 0 to (SizeOfArray(aEnd) - 1)
+            Move aEnd[iByte] to aBytes[iCount + iByte]
+        Loop
+        Function_Return aBytes
+    End_Function
+
+    { Published = True }
+    Procedure Test_ExternalProgramResult_What_It_Asks_Windows_For
+        String[] asOutput
+        tStartInfo tStartup
+        Integer iResult
+
+        Set pbLetItStart to False
+        Get RunExternal "C:\My Tools\tool.exe" "one two" (&asOutput) to iResult
+        Get ptStartup to tStartup
+        Send AssertSAreEqual '"C:\My Tools\tool.exe" one two' (psCmdLine(Self)) "Quotes around the command."
+        Send AssertSAreEqual (psFolder(Self)) (psWorkDir(Self)) "The folder."
+        Send AssertIAreEqual 1 (piInherit(Self)) "The program inherits the pipe."
+        Send AssertIAreEqual SW_HIDE tStartup.wShowWindow "No window."
+        Send Assert (tStartup.hStdOutput <> 0) "The output goes to the pipe."
+        Send Assert (tStartup.hStdError = tStartup.hStdOutput) "And so do the errors."
+        Send AssertIAreEqual -1 iResult "The start failed."
+        Send AssertIAreEqual 0 (SizeOfArray(asOutput)) "There is no output."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ExternalProgramResult_Leaves_A_Command_In_Quotes_As_It_Is
+        String[] asOutput
+        Integer iVoid
+
+        Set pbLetItStart to False
+        Get RunExternal '"C:\My Tools\tool.exe"' "one" (&asOutput) to iVoid
+        Send AssertSAreEqual '"C:\My Tools\tool.exe" one' (psCmdLine(Self)) "Double quotes."
+        Set piStarts to 0
+        Get RunExternal "'tool.exe'" "one" (&asOutput) to iVoid
+        Send AssertSAreEqual "'tool.exe' one" (psCmdLine(Self)) "Single quotes."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ExternalProgramResult_Without_A_Pipe_Nothing_Starts
+        String[] asOutput
+        Integer iResult
+
+        Move True to gbUnitTestPipeFails
+        Get RunExternal "cmd.exe" "/c exit 42" (&asOutput) to iResult
+        Send AssertIAreEqual -1 iResult "Windows gave no pipe."
+        Send AssertIAreEqual 0 (piStarts(Self)) "No program was started."
+    End_Procedure
+
+    // The program takes about a second, so it is still running when it is asked the first time.
+    { Published = True }
+    Procedure Test_ExternalProgramResult_Waits_And_Gives_The_Exit_Code
+        String[] asOutput
+        Integer iResult
+
+        Get RunExternal "cmd.exe" "/c echo early& ping -n 2 127.0.0.1 >nul & echo late& exit 42" (&asOutput) to iResult
+        Send AssertIAreEqual 42 iResult "The exit code."
+        Send AssertIAreEqual 3 (SizeOfArray(asOutput)) "Two lines, and nothing after the last line end."
+        If (SizeOfArray(asOutput) = 3) Begin
+            Send AssertSAreEqual "early" (Trim(asOutput[0])) "Written before the wait."
+            Send AssertSAreEqual "late" (Trim(asOutput[1])) "Written after it."
+        End
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ExternalProgramResult_The_Exit_Code_Cannot_Be_Read
+        String[] asOutput
+        Integer iFirst iLater
+
+        Move 1 to giUnitTestExitCodeFails
+        Get RunExternal "cmd.exe" "/c exit 42" (&asOutput) to iFirst
+        Move 2 to giUnitTestExitCodeFails
+        Get RunExternal "cmd.exe" "/c ping -n 2 127.0.0.1 >nul & exit 42" (&asOutput) to iLater
+        Send AssertIAreEqual 0 iFirst "It fails the first time."
+        Send AssertIAreEqual 0 iLater "It fails while the program is running."
+        Send AssertIAreEqual 0 giUnitTestExitCodeFails "Both failures were met."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ExternalProgramResult_The_Pipe_Cannot_Be_Read
+        String[] asOutput
+        Integer iResult
+
+        Move True to gbUnitTestPeekFails
+        Get RunExternal "cmd.exe" "/c echo lost& exit 42" (&asOutput) to iResult
+        Send AssertIAreEqual 42 iResult "The exit code is there all the same."
+        Send AssertIAreEqual 0 (SizeOfArray(asOutput)) "The output is not."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ExternalProgramResult_No_Output
+        String[] asOutput
+        Integer iResult
+
+        Get RunExternal "cmd.exe" "/c exit 3" (&asOutput) to iResult
+        Send AssertIAreEqual 3 iResult "The exit code."
+        Send AssertIAreEqual 1 (SizeOfArray(asOutput)) "One line."
+        If (SizeOfArray(asOutput) = 1) Begin
+            Send AssertSAreEqual "" asOutput[0] "And it is empty."
+        End
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ExternalProgramResult_Takes_The_Errors_Too
+        String sLines
+        Get OutputOf "/c echo out& echo wrong>&2" to sLines
+        Send AssertSAreEqual "out|wrong|" sLines "What the program wrote to its error output, after its output."
+    End_Procedure
+
+    // CR+LF, LF and CR each end a line, and an empty line stays.
+    { Published = True }
+    Procedure Test_ExternalProgramResult_Every_Kind_Of_Line_End
+        UChar[] aBytes
+        String sLines
+
+        Move (StringToUCharArray("a" + Character(13) + Character(10) + "b" + Character(10) + "c" + Character(13) + "d" + Character(13) + Character(10) + Character(13) + Character(10) + "e")) to aBytes
+        Send WriteOutputFile aBytes
+        Get OutputOf "/c type output.txt" to sLines
+        Send AssertSAreEqual "a|b|c|d||e" sLines "The last line has no line end."
+    End_Procedure
+
+    // It is read 1024 bytes at a time: a line longer than that, and one that begins in one part and ends in another.
+    { Published = True }
+    Procedure Test_ExternalProgramResult_A_Long_Line_Stays_One_Line
+        UChar[] aBytes aEnd
+        String sLines
+
+        Move (StringToUCharArray(Character(13) + Character(10) + "end")) to aEnd
+        Get LettersThen 2500 aEnd to aBytes
+        Send WriteOutputFile aBytes
+        Get OutputOf "/c type output.txt" to sLines
+        Send AssertSAreEqual (Repeat("x", 2500) + "|end") sLines "2500 letters, in three parts."
+        Get LettersThen 1019 aEnd to aBytes
+        Send WriteOutputFile aBytes
+        Get OutputOf "/c type output.txt" to sLines
+        Send AssertSAreEqual (Repeat("x", 1019) + "|end") sLines "Exactly 1024 bytes."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ExternalProgramResult_A_Letter_Across_Two_Parts
+        UChar[] aBytes aEnd
+        String sLines sLetter
+
+        Move 195 to aEnd[0]     // C3 B6, an o-umlaut in UTF-8
+        Move 182 to aEnd[1]
+        Move (UCharArrayToString(aEnd)) to sLetter
+        Get LettersThen 1023 aEnd to aBytes
+        Send WriteOutputFile aBytes
+        Get OutputOf "/c type output.txt" to sLines
+        Send AssertSAreEqual (Repeat("x", 1023) + sLetter) sLines "Its first byte is the last of the first part."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ExternalProgramResult_A_Line_End_Across_Two_Parts
+        UChar[] aBytes aEnd
+        String sLines
+
+        Move (StringToUCharArray(Character(13) + Character(10) + "end")) to aEnd
+        Get LettersThen 1023 aEnd to aBytes
+        Send WriteOutputFile aBytes
+        Get OutputOf "/c type output.txt" to sLines
+        Send AssertSAreEqual (Repeat("x", 1023) + "|end") sLines "The CR is the last byte of the first part, the LF the first of the second."
+    End_Procedure
+
+    // With /u cmd.exe writes its own output in UTF-16: a zero byte after each letter.
+    { Published = True }
+    Procedure Test_ExternalProgramResult_Two_Bytes_A_Letter
+        String sLines
+        Get OutputOf "/u /c echo wide& echo two" to sLines
+        Send AssertSAreEqual "wide|two|" sLines "The zero bytes are taken out."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ExternalProgramResult_Closes_Its_Handles
+        String[] asOutput
+        Integer iRound iVoid iBefore iAfter
+
+        Get RunExternal "cmd.exe" "/c echo x" (&asOutput) to iVoid
+        Get UnitTestHandleCount to iBefore
+        For iRound from 1 to 5
+            Get RunExternal "cmd.exe" "/c echo x" (&asOutput) to iVoid
+        Loop
+        Get UnitTestHandleCount to iAfter
+        Send Assert (iAfter < (iBefore + 5)) ("Open handles before and after:" * String(iBefore) * String(iAfter))
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ExternalProgramResult_Closes_The_Pipe_When_The_Start_Fails
+        String[] asOutput
+        Integer iRound iVoid iBefore iAfter
+
+        Set pbLetItStart to False
+        Get UnitTestHandleCount to iBefore
+        For iRound from 1 to 5
+            Set piStarts to 0
+            Get RunExternal "tool.exe" "" (&asOutput) to iVoid
+        Loop
+        Get UnitTestHandleCount to iAfter
+        Send Assert (iAfter < (iBefore + 5)) ("Open handles before and after:" * String(iBefore) * String(iAfter))
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ExternalProgramResult_Closes_The_Pipe_Without_An_Exit_Code
+        String[] asOutput
+        Integer iRound iVoid iBefore iAfter
+
+        Get UnitTestHandleCount to iBefore
+        For iRound from 1 to 5
+            Move 1 to giUnitTestExitCodeFails
+            Get RunExternal "cmd.exe" "/c exit 0" (&asOutput) to iVoid
+        Loop
+        Get UnitTestHandleCount to iAfter
+        Send Assert (iAfter < (iBefore + 5)) ("Open handles before and after:" * String(iBefore) * String(iAfter))
+    End_Procedure
+
+    // *** RDCRunProgramBounded ***
+
+    { Published = True }
+    Procedure Test_RDCRunProgramBounded_Gives_The_Exit_Code
+        Integer iResult
+        Get RDCRunProgramBounded "cmd.exe" "/c exit 42" (psFolder(Self)) 30 to iResult
+        Send AssertIAreEqual 42 iResult "The exit code of the program."
+        Send AssertSAreEqual (psFolder(Self)) (psWorkDir(Self)) "It ran in the folder."
+        Send AssertIAreEqual CREATE_NO_WINDOW (pdwFlags(Self)) "Without a console."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_RDCRunProgramBounded_No_Folder_Is_The_Current_One
+        Integer iEmpty iSpaces
+
+        Get RDCRunProgramBounded "cmd.exe" "/c exit 42" "" 30 to iEmpty
+        Send AssertSAreEqual "(none)" (psWorkDir(Self)) "No folder goes to Windows."
+        Set piStarts to 0
+        Get RDCRunProgramBounded "cmd.exe" "/c exit 42" "  " 30 to iSpaces
+        Send AssertSAreEqual "(none)" (psWorkDir(Self)) "Nor when it is spaces."
+        Send AssertIAreEqual 42 iEmpty "The program ran."
+        Send AssertIAreEqual 42 iSpaces "And ran again."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_RDCRunProgramBounded_A_Program_That_Is_Not_There
+        Integer iResult
+        Get RDCRunProgramBounded (psFolder(Self) + "\NoSuchProgram.exe") "" "." 30 to iResult
+        Send AssertIAreEqual CI_RDCRunToolFailedToStart iResult "It never started."
+    End_Procedure
+
+    // The program would take ten seconds. It is ended, whatever it was doing: its process is gone soon after.
+    { Published = True }
+    Procedure Test_RDCRunProgramBounded_Ends_The_Program_At_The_Deadline
+        Integer iResult iExitCode iVoid
+        Handle hProcess
+
+        Get RDCRunProgramBounded "ping.exe" "-n 11 127.0.0.1" "." 1 to iResult
+        Send AssertIAreEqual CI_RDCRunToolTimedOut iResult "Still running after one second."
+        Move (OpenProcessEf(1052672, 0, pdwProcessId(Self))) to hProcess
+        Get WaitForStartedProcess hProcess to iExitCode
+        If (hProcess <> 0) Begin
+            Move (CloseHandleEf(hProcess)) to iVoid
+        End
+        Send Assert (iExitCode <> 0 and iExitCode <> -2) ("Ended from outside: ping itself would answer 0 (-2: still running). It was" * String(iExitCode))
+    End_Procedure
+
+    // No time at all is one second: enough for a short program, and a limit for a long one.
+    { Published = True }
+    Procedure Test_RDCRunProgramBounded_Less_Than_A_Second_Is_One_Second
+        Integer iShort iLong
+
+        Get RDCRunProgramBounded "cmd.exe" "/c exit 42" "." 0 to iShort
+        Get RDCRunProgramBounded "ping.exe" "-n 11 127.0.0.1" "." -5 to iLong
+        Send AssertIAreEqual 42 iShort "0 seconds: the program had the time to end."
+        Send AssertIAreEqual CI_RDCRunToolTimedOut iLong "-5 seconds: there is a deadline all the same."
+    End_Procedure
+
+    // Runs a program of about a second beside a panel and a bar, and gives the positions the bar was set to.
+    Function RunBesideThePanel Boolean bShowing Boolean bBar Integer iMaximum Integer iPosition Integer ByRef iChecks Returns String
+        Handle hoPanel hoBar
+        String sPositions
+        Integer iVoid
+
+        Get Create (RefClass(cRDCTestStatusPanel)) to hoPanel
+        Set pbShowing of hoPanel to bShowing
+        Get Create (RefClass(cRDCTestProgressBar)) to hoBar
+        Set piMaximum of hoBar to iMaximum
+        Set piTestPosition of hoBar to iPosition
+        Move hoPanel to ghoStatusPanel
+        If (bBar) Begin
+            Move hoBar to ghoProgressBar
+        End
+        Get RDCRunProgramBounded "ping.exe" "-n 2 127.0.0.1" "." 30 to iVoid
+        Move 0 to ghoStatusPanel
+        Move 0 to ghoProgressBar
+        Get piChecks of hoPanel to iChecks
+        Get psPositions of hoBar to sPositions
+        Send Destroy of hoBar
+        Send Destroy of hoPanel
+        Function_Return sPositions
+    End_Function
+
+    // At its maximum the bar starts again at 0.
+    { Published = True }
+    Procedure Test_RDCRunProgramBounded_Moves_The_Progress_Bar
+        String sPositions
+        Integer iChecks
+
+        Get RunBesideThePanel True True 6 4 (&iChecks) to sPositions
+        Send AssertSAreEqual "5 6 0 1 " (Left(sPositions, 8)) "One step at a time, from 4, with 6 as the maximum."
+        Send AssertIAreEqual (Length(sPositions) / 2) iChecks "The panel is kept alive at each step."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_RDCRunProgramBounded_A_Bar_Without_A_Maximum_Stays
+        String sPositions
+        Integer iChecks
+
+        Get RunBesideThePanel True True 0 4 (&iChecks) to sPositions
+        Send AssertSAreEqual "" sPositions "There is nowhere to go."
+        Send Assert (iChecks > 0) "The panel is kept alive all the same."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_RDCRunProgramBounded_A_Panel_Without_A_Bar
+        String sPositions
+        Integer iChecks
+
+        Get RunBesideThePanel True False 6 4 (&iChecks) to sPositions
+        Send Assert (iChecks > 0) "The panel is kept alive."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_RDCRunProgramBounded_A_Panel_That_Is_Not_Shown_Is_Left_Alone
+        String sPositions
+        Integer iChecks
+
+        Get RunBesideThePanel False True 6 4 (&iChecks) to sPositions
+        Send AssertSAreEqual "" sPositions "The bar is not moved."
+        Send AssertIAreEqual 0 iChecks "The panel is not asked."
+    End_Procedure
+
+End_Object
+#ENDIF

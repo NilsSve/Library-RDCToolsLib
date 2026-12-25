@@ -3,6 +3,9 @@
 // launchers no longer call it - from DataFlex 20 they hand Windows wide text - but a program may.
 
 Use DFUnit\Fixturing\Fixture.pkg
+#IF (!@ >= 200)
+Use UnitTestProcesses.pkg     // first: its stand-ins must be there before RDCRunProgram.pkg brings Windows' own
+#ENDIF
 Use RDCRunProgram.pkg
 
 Object oUtf8ToAnsi_Tests is a cTestFixture

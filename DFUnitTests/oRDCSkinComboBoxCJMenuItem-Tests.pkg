@@ -1,0 +1,466 @@
+﻿// oRDCSkinComboBoxCJMenuItem-Tests.pkg - FillComboList of the skin combo box in cRDCSkinComboBoxCJMenuItem.pkg. The
+// skin framework and the CodeJock combo are stand-ins, so no command bar or window is needed; the program's own skin
+// framework is put back after each test.
+//
+// cSkinComboBoxCJMenuItem.pkg declares a class of the same name, so its FillComboList cannot be in this test program.
+Use DFUnit\Fixturing\Fixture.pkg
+Use cRDCSkinComboBoxCJMenuItem.pkg
+Use DFAllEnt.pkg
+Use cCJSkinFramework.pkg
+
+Class cRDCSkinTestFramework is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property String psSkinFile ""
+        Property String psSkinIni ""
+    End_Procedure
+End_Class
+
+// Holds what FillComboList puts in the combo. It starts with one item, as a combo filled before.
+Class cRDCSkinTestCombo is a cObject
+    Procedure Construct_Object
+        String[] asItems
+
+        Forward Send Construct_Object
+        Property String[] pasItems
+        Property Integer[] paiIds
+        Property Integer ComDropDownWidth -1
+        Property Integer ComWidth -1
+        Property Integer ComListIndex -1
+        Move "old" to asItems[0]
+        Set pasItems to asItems
+    End_Procedure
+
+    Procedure ComClear
+        String[] asItems
+        Integer[] aiIds
+
+        Set pasItems to asItems
+        Set paiIds to aiIds
+    End_Procedure
+
+    Procedure ComAddItem String sText Integer iId
+        String[] asItems
+        Integer[] aiIds
+
+        Get pasItems to asItems
+        Get paiIds to aiIds
+        Move sText to asItems[SizeOfArray(asItems)]
+        Move iId to aiIds[SizeOfArray(aiIds)]
+        Set pasItems to asItems
+        Set paiIds to aiIds
+    End_Procedure
+End_Class
+
+// The menu item, with a text ten pixels wide for each letter whatever the font of this computer.
+Class cRDCSkinComboProbe is a cSkinComboBoxCJMenuItem
+    Function Text_Extent String sText Returns Integer
+        Function_Return ((13 * 65536) + (Length(sText) * 10))
+    End_Function
+End_Class
+
+Object oRDCSkinComboBoxCJMenuItem_Tests is a cTestFixture
+    Set psTestFixtureName to "cRDCSkinComboBoxCJMenuItem - the list of skins"
+
+    Property Handle phoSavedFramework 0
+    Property Handle phoTestFramework 0
+    Property Handle phoTestCombo 0
+    Property Handle phoTestItem 0
+
+    // A menu item asks its parent for the command bar system as it is created, and that one for an id, which it
+    // gives back as it is destroyed. The fixture is the parent here, and answers all three.
+    Function CommandBarSystemObject Returns Handle
+        Function_Return Self
+    End_Function
+
+    Function AssignID Returns Integer
+        Function_Return 1
+    End_Function
+
+    Procedure ReleaseID Integer iId
+    End_Procedure
+
+    Procedure Setup
+        Handle ho
+        tSkinInformation[] Skins
+
+        Set phoSavedFramework to ghoSkinFramework
+        Get Create (RefClass(cRDCSkinTestFramework)) to ho
+        Set phoTestFramework to ho
+        Move ho to ghoSkinFramework
+        Get Create (RefClass(cRDCSkinTestCombo)) to ho
+        Set phoTestCombo to ho
+        Get Create (RefClass(cRDCSkinComboProbe)) to ho
+        Set phoTestItem to ho
+
+        Move "Blue"        to Skins[0].sName
+        Move "Office.skin" to Skins[0].sSkinfile
+        Move "Blue.ini"    to Skins[0].sSkinIni
+        Move "Silver"      to Skins[1].sName
+        Move "Office.skin" to Skins[1].sSkinfile
+        Move "Silver.ini"  to Skins[1].sSkinIni
+        Set pSkins of ho to Skins
+    End_Procedure
+
+    Procedure TearDown
+        Handle ho
+
+        Get phoSavedFramework to ho
+        Move ho to ghoSkinFramework
+        Get phoTestItem to ho
+        If (ho <> 0) ;
+            Send Destroy of ho
+        Set phoTestItem to 0
+        Get phoTestCombo to ho
+        If (ho <> 0) ;
+            Send Destroy of ho
+        Set phoTestCombo to 0
+        Get phoTestFramework to ho
+        If (ho <> 0) ;
+            Send Destroy of ho
+        Set phoTestFramework to 0
+    End_Procedure
+
+    // The combo's items in one text, each with its number: "1=... 2=...".
+    Function ItemsText Returns String
+        String[] asItems
+        Integer[] aiIds
+        Integer i
+        String sText
+
+        Get pasItems of (phoTestCombo(Self)) to asItems
+        Get paiIds of (phoTestCombo(Self)) to aiIds
+        If (SizeOfArray(asItems) <> SizeOfArray(aiIds)) ;
+            Function_Return "not cleared"
+        For i from 0 to (SizeOfArray(asItems) - 1)
+            Move (sText + "[" + String(aiIds[i]) + "=" + asItems[i] + "]") to sText
+        Loop
+        Function_Return sText
+    End_Function
+
+    // The old item goes, and each skin is its name and its ini name without ".ini", numbered from 1.
+    { Published = True }
+    Procedure Test_FillComboList_Lists_The_Skins
+        Send FillComboList of (phoTestItem(Self)) (phoTestCombo(Self))
+        Send AssertSAreEqual "[1=Blue - Blue][2=Silver - Silver]" (ItemsText(Self)) "The two skins."
+    End_Procedure
+
+    // Two skins of the same file: the ini name decides which one is the current one.
+    { Published = True }
+    Procedure Test_FillComboList_Selects_The_Loaded_Skin
+        Integer iIndex
+
+        Set psSkinFile of (phoTestFramework(Self)) to "Office.skin"
+        Set psSkinIni of (phoTestFramework(Self)) to "Silver.ini"
+        Send FillComboList of (phoTestItem(Self)) (phoTestCombo(Self))
+        Get ComListIndex of (phoTestCombo(Self)) to iIndex
+        Send AssertIAreEqual 2 iIndex "Silver is the second item."
+    End_Procedure
+
+    // LoadSkins puts "no skin" first, so the first item is the one to show when none of them is loaded.
+    { Published = True }
+    Procedure Test_FillComboList_Selects_The_First_When_None_Is_Loaded
+        Integer iIndex
+
+        Set psSkinFile of (phoTestFramework(Self)) to "Other.skin"
+        Set psSkinIni of (phoTestFramework(Self)) to "Silver.ini"
+        Send FillComboList of (phoTestItem(Self)) (phoTestCombo(Self))
+        Get ComListIndex of (phoTestCombo(Self)) to iIndex
+        Send AssertIAreEqual 1 iIndex "The first item."
+    End_Procedure
+
+    // "Silver - Silver", the longest text, has 15 letters.
+    { Published = True }
+    Procedure Test_FillComboList_Is_As_Wide_As_The_Longest_Text
+        Integer iWidth iDropDownWidth
+
+        Send FillComboList of (phoTestItem(Self)) (phoTestCombo(Self))
+        Get ComWidth of (phoTestCombo(Self)) to iWidth
+        Get ComDropDownWidth of (phoTestCombo(Self)) to iDropDownWidth
+        Send AssertIAreEqual 180 iWidth "15 letters of 10 pixels, and 30 for the button."
+        Send AssertIAreEqual 180 iDropDownWidth "The list is as wide."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FillComboList_No_Skins_Empties_The_Combo
+        tSkinInformation[] NoSkins
+
+        Set pSkins of (phoTestItem(Self)) to NoSkins
+        Send FillComboList of (phoTestItem(Self)) (phoTestCombo(Self))
+        Send AssertSAreEqual "" (ItemsText(Self)) "The old item is gone."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FillComboList_Without_A_Skin_Framework_Does_Nothing
+        String[] asItems
+        Integer iIndex
+
+        Move 0 to ghoSkinFramework
+        Send FillComboList of (phoTestItem(Self)) (phoTestCombo(Self))
+        Get pasItems of (phoTestCombo(Self)) to asItems
+        Get ComListIndex of (phoTestCombo(Self)) to iIndex
+        Send AssertIAreEqual 1 (SizeOfArray(asItems)) "The combo keeps its item."
+        Send AssertIAreEqual -1 iIndex "And its selection."
+    End_Procedure
+
+End_Object
+
+Class cRcsTestFramework is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property String psSkinFile "old.skin"
+        Property String psSkinIni "old.ini"
+        Property String psRcsApplied ""
+    End_Procedure
+
+    Procedure ApplySkin
+        Set psRcsApplied to (psRcsApplied(Self) + "[" + psSkinFile(Self) + "," + psSkinIni(Self) + "]")
+    End_Procedure
+End_Class
+
+// The main panel, and its own client area. The size is two numbers in one: the height in the high word.
+Class cRcsTestPanel is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Handle Client_Id 0
+        Property Integer piRcsSize 0
+        Property String psRcsSizes ""
+    End_Procedure
+
+    Procedure Set Size Integer iHeight Integer iWidth
+        Set piRcsSize to ((iHeight * 65536) + iWidth)
+        Set psRcsSizes to (psRcsSizes(Self) + "[" + String(iHeight) + "x" + String(iWidth) + "]")
+    End_Procedure
+
+    Function Size Returns Integer
+        Function_Return (piRcsSize(Self))
+    End_Function
+End_Class
+
+Object oRDCSkinComboBoxCJMenuItem_Change_Tests is a cTestFixture
+    Set psTestFixtureName to "cRDCSkinComboBoxCJMenuItem - changing the skin"
+
+    Property Handle phoRcsSavedFramework 0
+    Property Handle phoRcsSavedPanel 0
+    Property Handle phoRcsFramework 0
+    Property Handle phoRcsPanel 0
+    Property Handle phoRcsItem 0
+
+    // A menu item asks its parent for the command bar system as it is created, and that one for an id, which it
+    // gives back as it is destroyed. The fixture is the parent here, and answers all three.
+    Function CommandBarSystemObject Returns Handle
+        Function_Return Self
+    End_Function
+
+    Function AssignID Returns Integer
+        Function_Return 1
+    End_Function
+
+    Procedure ReleaseID Integer iId
+    End_Procedure
+
+    // The client area is 100 high and 400 wide.
+    Procedure Setup
+        Handle ho
+
+        Set phoRcsSavedFramework to ghoSkinFramework
+        Set phoRcsSavedPanel to (phoMainPanel(ghoApplication))
+        Get Create (RefClass(cRcsTestFramework)) to ho
+        Set phoRcsFramework to ho
+        Move ho to ghoSkinFramework
+        Get Create (RefClass(cRcsTestPanel)) to ho
+        Set phoRcsPanel to ho
+        Set Client_Id of ho to ho
+        Set piRcsSize of ho to ((100 * 65536) + 400)
+        Set phoMainPanel of ghoApplication to ho
+        Get Create U_cSkinComboBoxCJMenuItem to ho
+        Set phoRcsItem to ho
+    End_Procedure
+
+    Procedure TearDown
+        Set phoMainPanel of ghoApplication to (phoRcsSavedPanel(Self))
+        Move (phoRcsSavedFramework(Self)) to ghoSkinFramework
+        Send Destroy of (phoRcsItem(Self))
+        Send Destroy of (phoRcsPanel(Self))
+        Send Destroy of (phoRcsFramework(Self))
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_DoChangeSkin_Rcs_Applies_The_New_Skin
+        Send DoChangeSkin of (phoRcsItem(Self)) "Office.skin" "Silver.ini"
+        Send AssertSAreEqual "[Office.skin,Silver.ini]" (psRcsApplied(phoRcsFramework(Self))) "Once, and with both names set before it."
+    End_Procedure
+
+    // A view that is maximized is laid out again only when the size really changes. After that the size is the old one.
+    { Published = True }
+    Procedure Test_DoChangeSkin_Rcs_Sizes_The_Client_Area_There_And_Back
+        Send DoChangeSkin of (phoRcsItem(Self)) "Office.skin" "Silver.ini"
+        Send AssertSAreEqual "[100x402][100x400]" (psRcsSizes(phoRcsPanel(Self))) "Two wider, then as it was. The height stays."
+    End_Procedure
+
+End_Object
+
+External_Function RsdGetDpiForSystem "GetDpiForSystem" user32.dll Returns Integer
+
+Object oRDCSkinComboBoxCJMenuItem_DPI_Tests is a cTestFixture
+    Set psTestFixtureName to "cRDCSkinComboBoxCJMenuItem - the resolution of the screen"
+
+    // A menu item asks its parent for the command bar system as it is created, and that one for an id, which it
+    // gives back as it is destroyed. The fixture is the parent here, and answers all three.
+    Function CommandBarSystemObject Returns Handle
+        Function_Return Self
+    End_Function
+
+    Function AssignID Returns Integer
+        Function_Return 1
+    End_Function
+
+    Procedure ReleaseID Integer iId
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_GetCurrentDPI_Is_What_Windows_Says
+        Handle hoItem
+        Integer iResult iExpected
+
+        Get Create U_cSkinComboBoxCJMenuItem to hoItem
+        Get GetCurrentDPI of hoItem to iResult
+        Send Destroy of hoItem
+        Move (RsdGetDpiForSystem()) to iExpected
+        Send AssertIAreEqual iExpected iResult "Dots per inch: 96 is 100%."
+    End_Procedure
+
+End_Object
+
+Class cSkinLoadTestFramework is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property String psSkinFile ""
+        Property String psSkinIni ""
+        Property String psAskedFor "not asked"
+        Property tSkinInformation[] pFoundSkins
+    End_Procedure
+
+    Function EnumerateSkins String sPath Boolean bRecursive Returns tSkinInformation[]
+        Set psAskedFor to ("[" + sPath + "]" + If(bRecursive, " and below", ""))
+        Function_Return (pFoundSkins(Self))
+    End_Function
+End_Class
+
+Object oRDCSkinComboBoxCJMenuItem_MoreTests is a cTestFixture
+    Set psTestFixtureName to "cRDCSkinComboBoxCJMenuItem - loading the skins"
+
+    Property Handle phoSkinLoadSaved 0
+    Property Handle phoSkinLoadFramework 0
+    Property Handle phoSkinLoadItem 0
+
+    // A menu item asks its parent for the command bar system as it is created, and that one for an id, which it
+    // gives back as it is destroyed. The fixture is the parent here, and answers all three.
+    Function CommandBarSystemObject Returns Handle
+        Function_Return Self
+    End_Function
+
+    Function AssignID Returns Integer
+        Function_Return 1
+    End_Function
+
+    Procedure ReleaseID Integer iId
+    End_Procedure
+
+    Procedure Setup
+        Handle ho
+
+        Set phoSkinLoadSaved to ghoSkinFramework
+        Get Create (RefClass(cSkinLoadTestFramework)) to ho
+        Set phoSkinLoadFramework to ho
+        Move ho to ghoSkinFramework
+        Get Create (RefClass(cSkinComboBoxCJMenuItem)) to ho
+        Set phoSkinLoadItem to ho
+    End_Procedure
+
+    Procedure TearDown
+        Handle ho
+
+        Get phoSkinLoadSaved to ho
+        Move ho to ghoSkinFramework
+        Send Destroy of (phoSkinLoadItem(Self))
+        Send Destroy of (phoSkinLoadFramework(Self))
+    End_Procedure
+
+    // One more skin for the framework to find.
+    Procedure AddSkin String sName String sFile String sIni
+        tSkinInformation[] Skins
+        Integer iSkin
+
+        Get pFoundSkins of (phoSkinLoadFramework(Self)) to Skins
+        Move (SizeOfArray(Skins)) to iSkin
+        Move sName to Skins[iSkin].sName
+        Move sFile to Skins[iSkin].sSkinfile
+        Move sIni to Skins[iSkin].sSkinIni
+        Set pFoundSkins of (phoSkinLoadFramework(Self)) to Skins
+    End_Procedure
+
+    // The skins of the menu item in one text: "[name,file,ini]" for each.
+    Function LoadedSkins Returns String
+        tSkinInformation[] Skins
+        Integer iSkin
+        String sText
+
+        Get pSkins of (phoSkinLoadItem(Self)) to Skins
+        For iSkin from 0 to (SizeOfArray(Skins) - 1)
+            Move (sText + "[" + Skins[iSkin].sName + "," + Skins[iSkin].sSkinfile + "," + Skins[iSkin].sSkinIni + "]") to sText
+        Loop
+        Function_Return sText
+    End_Function
+
+    // Finds nothing: only the item for no skin.
+    { Published = True }
+    Procedure Test_LoadSkins_No_Skin_Is_Always_There
+        Send LoadSkins of (phoSkinLoadItem(Self))
+        Send AssertSAreEqual "[-None,Do not use a skin,Do not use a skin]" (LoadedSkins(Self)) "The item for no skin."
+        Send AssertSAreEqual "[] and below" (psAskedFor(phoSkinLoadFramework(Self))) "The default folder was looked in, and those below it."
+    End_Procedure
+
+    // By name, and those of one name by ini name - not in the order of the files. Each keeps its own file.
+    { Published = True }
+    Procedure Test_LoadSkins_Sorts_By_Name_Then_Ini
+        Send AddSkin "Vista" "a.skin" "Blue.ini"
+        Send AddSkin "Office" "b.skin" "Silver.ini"
+        Send AddSkin "Office" "c.skin" "Black.ini"
+        Send LoadSkins of (phoSkinLoadItem(Self))
+        Send AssertSAreEqual "[-None,Do not use a skin,Do not use a skin][Office,c.skin,Black.ini][Office,b.skin,Silver.ini][Vista,a.skin,Blue.ini]" ;
+            (LoadedSkins(Self)) "No skin comes first, then the sorted ones."
+    End_Procedure
+
+    // The space before "large" counts, the case does not.
+    { Published = True }
+    Procedure Test_LoadSkins_Leaves_The_Large_Ones_Out
+        Send AddSkin "A" "a.skin" "Blue Large.ini"
+        Send AddSkin "B" "b.skin" "Blue Extra large.ini"
+        Send AddSkin "C" "c.skin" "Enlarged.ini"
+        Send AddSkin "D Large" "d.skin" "Blue.ini"
+        Send AddSkin "E" "e.skin" "NORMALBLUE LARGE FONTS.INI"
+        Send LoadSkins of (phoSkinLoadItem(Self))
+        Send AssertSAreEqual "[-None,Do not use a skin,Do not use a skin][C,c.skin,Enlarged.ini][D Large,d.skin,Blue.ini]" ;
+            (LoadedSkins(Self)) "Only the ini name says that a skin is a large one."
+    End_Procedure
+
+    // OnCreateControl loads them again each time the combo is created.
+    { Published = True }
+    Procedure Test_LoadSkins_Twice_Lists_Them_Once
+        Send AddSkin "Office" "b.skin" "Silver.ini"
+        Send LoadSkins of (phoSkinLoadItem(Self))
+        Send LoadSkins of (phoSkinLoadItem(Self))
+        Send AssertSAreEqual "[-None,Do not use a skin,Do not use a skin][Office,b.skin,Silver.ini]" (LoadedSkins(Self)) "The new list takes the place of the old one."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_LoadSkins_Without_A_Skin_Framework_Keeps_The_List
+        Send AddSkin "Office" "b.skin" "Silver.ini"
+        Send LoadSkins of (phoSkinLoadItem(Self))
+        Move 0 to ghoSkinFramework
+        Send LoadSkins of (phoSkinLoadItem(Self))
+        Send AssertSAreEqual "[-None,Do not use a skin,Do not use a skin][Office,b.skin,Silver.ini]" (LoadedSkins(Self)) "The list is as it was."
+    End_Procedure
+
+End_Object

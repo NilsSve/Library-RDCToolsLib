@@ -1,0 +1,157 @@
+﻿// oRDCDbCJGrid-Tests.pkg - cRDCDbCJGrid.pkg: the context menu of the grid, cDbGridContext_mnu. Which items it has is
+// decided once, as it is made, by the pbDbShow... properties of the grid it is made in.
+//
+// The grid is a stand-in with those properties, and so is the command bar system, which gives each item its number: the
+// menu is made, and never shown.
+Use DFUnit\Fixturing\Fixture.pkg
+Use DFAllEnt.pkg
+Use cCJCommandBarSystem.pkg
+Use cRDCDbCJGrid.pkg
+
+// Gives out the numbers, in place of ghoCommandBars.
+Class cDbMenuTestCommandBars is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Integer piLastId 1000
+    End_Procedure
+
+    Function AssignBarId Returns Integer
+        Set piLastId to (piLastId(Self) + 1)
+        Function_Return (piLastId(Self))
+    End_Function
+
+    Function AssignId Returns Integer
+        Set piLastId to (piLastId(Self) + 1)
+        Function_Return (piLastId(Self))
+    End_Function
+
+    // An item gives its number back as it is destroyed.
+    Procedure ReleaseId Integer iId
+    End_Procedure
+End_Class
+
+// Each item of a menu tells the fixture that it is there.
+Register_Procedure DbMenuItemIs Handle hoItem
+Procedure DbMenuTellItem for cCJMenuItem
+    Delegate Send DbMenuItemIs Self
+End_Procedure
+
+// The grid, as far as the menu asks it. Everything is off, as in cRDCDbCJGrid.
+Class cDbMenuTestGrid is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Boolean pbDbShowInvertSelectionsMenuItem False
+        Property Boolean pbDbShowAddFolderMenuItem False
+        Property Boolean pbDbOpenContainingFolderMenuItem False
+        Property Boolean pbDbShowRemoveItemMenuItem False
+        Property Boolean pbDbShowEditMenuItem False
+    End_Procedure
+End_Class
+
+Object oRDCDbCJGrid_Tests is a cTestFixture
+    Set psTestFixtureName to "cRDCDbCJGrid - the items of the context menu"
+
+    Property Handle phoSavedCommandBars 0
+    Property Handle phoTestCommandBars 0
+    Property Handle phoTestGrid 0
+    Property String psMenuItems ""
+
+    Procedure Setup
+        Handle ho
+
+        Set phoSavedCommandBars to ghoCommandBars
+        Get Create (RefClass(cDbMenuTestCommandBars)) to ho
+        Set phoTestCommandBars to ho
+        Move ho to ghoCommandBars
+        Get Create (RefClass(cDbMenuTestGrid)) to ho
+        Set phoTestGrid to ho
+    End_Procedure
+
+    Procedure TearDown
+        Send Destroy of (phoTestGrid(Self))
+        Set phoTestGrid to 0
+        Move (phoSavedCommandBars(Self)) to ghoCommandBars
+        Send Destroy of (phoTestCommandBars(Self))
+        Set phoTestCommandBars to 0
+    End_Procedure
+
+    // Told by each item of the menu that it is there. A line above it, the start of a group, is a "-" before it.
+    Procedure DbMenuItemIs Handle hoItem
+        Boolean bGroup
+
+        Get pbControlBeginGroup of hoItem to bGroup
+        Set psMenuItems to (psMenuItems(Self) + (If(bGroup, "-", "")) + "[" + psCaption(hoItem) + "]")
+    End_Procedure
+
+    // Makes the menu, and gives the captions of its items from top to bottom, each in brackets.
+    Function MenuItems Returns String
+        Handle hoMenu
+
+        Set psMenuItems to ""
+        Get Create of (phoTestGrid(Self)) (RefClass(cDbGridContext_mnu)) to hoMenu
+        Broadcast Send DbMenuTellItem of hoMenu
+        Send Destroy of hoMenu
+        Function_Return (psMenuItems(Self))
+    End_Function
+
+    // The three items every menu begins with, and then sMore.
+    Procedure AssertMenu String sMore String sWhy
+        Send AssertSAreEqual ("[Toggle Current Item]-[Select All][Select None]" + sMore) (MenuItems(Self)) sWhy
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_DbGridContextMenu_Three_Items_Are_Always_There
+        Send AssertMenu "" "Everything the grid can switch on is off."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_DbGridContextMenu_Invert_Selection
+        Set pbDbShowInvertSelectionsMenuItem of (phoTestGrid(Self)) to True
+        Send AssertMenu "[Invert Selection]" "With the other two that select, in the same group."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_DbGridContextMenu_Add_Folder_Starts_A_Group
+        Set pbDbShowAddFolderMenuItem of (phoTestGrid(Self)) to True
+        Send AssertMenu "-[Add Folder]" "Under a line."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_DbGridContextMenu_Open_Containing_Folder
+        Set pbDbOpenContainingFolderMenuItem of (phoTestGrid(Self)) to True
+        Send AssertMenu "[Open Containing Folder]" "It starts no group."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_DbGridContextMenu_Remove_Alone_Starts_A_Group
+        Set pbDbShowRemoveItemMenuItem of (phoTestGrid(Self)) to True
+        Send AssertMenu "-[Remove From Grid]" "Under a line of its own."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_DbGridContextMenu_Remove_Is_In_The_Group_Of_Add_Folder
+        Set pbDbShowAddFolderMenuItem of (phoTestGrid(Self)) to True
+        Set pbDbShowRemoveItemMenuItem of (phoTestGrid(Self)) to True
+        Send AssertMenu "-[Add Folder][Remove From Grid]" "One line for the two of them."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_DbGridContextMenu_Edit_Starts_A_Group
+        Set pbDbShowEditMenuItem of (phoTestGrid(Self)) to True
+        Send AssertMenu "-[Edit]" "Under a line."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_DbGridContextMenu_Every_Item_In_Its_Order
+        Handle hoGrid
+
+        Get phoTestGrid to hoGrid
+        Set pbDbShowInvertSelectionsMenuItem of hoGrid to True
+        Set pbDbShowAddFolderMenuItem of hoGrid to True
+        Set pbDbOpenContainingFolderMenuItem of hoGrid to True
+        Set pbDbShowRemoveItemMenuItem of hoGrid to True
+        Set pbDbShowEditMenuItem of hoGrid to True
+        Send AssertMenu "[Invert Selection]-[Add Folder][Open Containing Folder][Remove From Grid]-[Edit]" "Everything is on."
+    End_Procedure
+
+End_Object

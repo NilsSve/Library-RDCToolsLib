@@ -1,0 +1,100 @@
+﻿// oRDCDbCJGridColumn-Tests.pkg - cRDCDbCJGridColumn: Value, what its column has in the row the user is on.
+//
+// No grid is shown: the fixture is the parent of the column, and answers what the column asks of its grid.
+Use DFUnit\Fixturing\Fixture.pkg
+Use DFAllEnt.pkg
+Use cCJGrid.pkg
+Use cRDCDbCJGridColumn.pkg
+
+// The rows of the grid. Every cell is "row,column".
+Class cVdcTestSource is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Integer SelectedRow 0
+    End_Procedure
+
+    Function DataForCell Integer iRow Integer iColumn Returns String
+        Function_Return (String(iRow) + "," + String(iColumn))
+    End_Function
+End_Class
+
+Object oRDCDbCJGridColumn_Tests is a cTestFixture
+    Set psTestFixtureName to "cRDCDbCJGridColumn - the value in the current row"
+
+    Property Handle phoVdcColumn 0
+
+    // *** What the column asks of its grid ***
+
+    Property Handle phoDataSource 0
+    Property Boolean IsEditMode False
+    Property Handle SelectedColumnObject 0
+
+    Procedure RegisterColumn Handle hoColumn
+    End_Procedure
+
+    Function EditValue Returns String
+        Function_Return "being typed"
+    End_Function
+
+    // Column 3, in row 2. Nothing is being edited.
+    Procedure Setup
+        Handle ho
+
+        Get Create (RefClass(cVdcTestSource)) to ho
+        Set SelectedRow of ho to 2
+        Set phoDataSource to ho
+        Get Create (RefClass(cRDCDbCJGridColumn)) to ho
+        Set piColumnId of ho to 3
+        Set phoVdcColumn to ho
+        Set IsEditMode to False
+        Set SelectedColumnObject to ho
+    End_Procedure
+
+    Procedure TearDown
+        Send Destroy of (phoVdcColumn(Self))
+        Send Destroy of (phoDataSource(Self))
+        Set phoDataSource to 0
+        Set SelectedColumnObject to 0
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Value_The_Cell_Of_The_Current_Row
+        String sResult
+
+        Get Value of (phoVdcColumn(Self)) to sResult
+        Send AssertSAreEqual "2,3" sResult "Row 2, and the column of the object."
+        Set SelectedRow of (phoDataSource(Self)) to 5
+        Get Value of (phoVdcColumn(Self)) to sResult
+        Send AssertSAreEqual "5,3" sResult "The user went to row 5."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Value_What_Is_Being_Typed_In_The_Cell
+        String sResult
+
+        Set IsEditMode to True
+        Get Value of (phoVdcColumn(Self)) to sResult
+        Send AssertSAreEqual "being typed" sResult "Not what the row had before."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Value_While_Another_Column_Is_Edited
+        String sResult
+
+        Set IsEditMode to True
+        Set SelectedColumnObject to 0
+        Get Value of (phoVdcColumn(Self)) to sResult
+        Send AssertSAreEqual "2,3" sResult "The text being typed belongs to the other column."
+    End_Procedure
+
+    // -1 is the selected row of a grid without rows.
+    { Published = True }
+    Procedure Test_Value_No_Current_Row
+        String sResult
+
+        Set SelectedRow of (phoDataSource(Self)) to -1
+        Get Value of (phoVdcColumn(Self)) to sResult
+        Send AssertSAreEqual "" sResult "No row, no value, and no error."
+    End_Procedure
+
+End_Object

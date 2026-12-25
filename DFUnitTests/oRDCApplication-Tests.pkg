@@ -1,0 +1,233 @@
+// oRDCApplication-Tests.pkg - cRDCApplication's WindowsUserName: the wide Windows function from DataFlex 20,
+// the ANSI one before it.
+
+Use DFUnit\Fixturing\Fixture.pkg
+Use cRDCApplication.pkg
+Use UnitTestHeaps.pkg
+Use cCJCommandBars.pkg
+Use cCJTabControlItem.pkg
+Use cRegistry.pkg
+
+Object oRDCApplication_Tests is a cTestFixture
+    Set psTestFixtureName to "cRDCApplication - the Windows user name"
+
+    { Published=True }
+    Procedure Test_WindowsUserName_Is_The_Logged_In_User
+        String sUser sLogon
+
+        Get WindowsUserName of ghoApplication to sUser
+        Get_Environment "USERNAME" to sLogon
+        Send Assert (sLogon <> "") "The USERNAME variable is set."
+        Send AssertSAreEqual (Uppercase(sLogon)) (Uppercase(sUser)) "The name Windows gives is the one in the USERNAME variable."
+        Send AssertIAreEqual 0 (UnitTestDamagedHeaps()) "Windows finds no damaged heap after the call."
+    End_Procedure
+
+End_Object
+
+Object oRDCApplication_Backslash_Tests is a cTestFixture
+    Set psTestFixtureName to "cRDCApplication - a path without the backslash at its end"
+
+    { Published = True }
+    Procedure Test_RemoveTrailingBackslash_Takes_It_Off
+        String sResult
+        Get RemoveTrailingBackslash of ghoApplication "C:\WS\Data\" to sResult
+        Send AssertSAreEqual "C:\WS\Data" sResult "Only the last one goes."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_RemoveTrailingBackslash_Without_One_The_Path_Stays
+        String sResult
+        Get RemoveTrailingBackslash of ghoApplication "C:\WS\Data" to sResult
+        Send AssertSAreEqual "C:\WS\Data" sResult "No letter is lost."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_RemoveTrailingBackslash_The_Shortest_Paths
+        String sResult
+        Move "not set" to sResult
+        Get RemoveTrailingBackslash of ghoApplication "" to sResult
+        Send AssertSAreEqual "" sResult "No path at all, and no error."
+        Move "not set" to sResult
+        Get RemoveTrailingBackslash of ghoApplication "\" to sResult
+        Send AssertSAreEqual "" sResult "Nothing is left of a backslash alone."
+    End_Procedure
+
+End_Object
+
+Object oRDCApplication_GridColor_Tests is a cTestFixture
+    Set psTestFixtureName to "cRDCApplication - the colour of the current row in a grid"
+
+    Property Boolean pbGrcWasStored False
+    Property String psGrcStored ""
+    Property String psGrcRemembered ""
+
+    // Takes the value out of the registry.
+    Procedure GrcDeleteValue
+        Handle hoRegistry
+        String sKey
+        Boolean bOK
+
+        Get RegistryKeyString of ghoApplication to sKey
+        Get Create (RefClass(cRegistry)) to hoRegistry
+        Set pfAccessRights of hoRegistry to Key_All_Access
+        Get OpenKey of hoRegistry (sKey + "\" + CS_Settings) to bOK
+        If (bOK) Begin
+            Get DeleteValue of hoRegistry CS_GridRowBackgroundColor to bOK
+            Send CloseKey of hoRegistry
+        End
+        Send Destroy of hoRegistry
+    End_Procedure
+
+    // Nothing is stored, and the application has not asked yet ("0").
+    Procedure Setup
+        Boolean bStored
+        String sColor
+
+        Get ValueExists of ghoApplication CS_Settings CS_GridRowBackgroundColor to bStored
+        Set pbGrcWasStored to bStored
+        If (bStored) Begin
+            Get ReadString of ghoApplication CS_Settings CS_GridRowBackgroundColor "" to sColor
+            Set psGrcStored to sColor
+            Send GrcDeleteValue
+        End
+        Get private.psGridRowBackgroundColor of ghoApplication to sColor
+        Set psGrcRemembered to sColor
+        Set private.psGridRowBackgroundColor of ghoApplication to "0"
+    End_Procedure
+
+    Procedure TearDown
+        Send GrcDeleteValue
+        If (pbGrcWasStored(Self)) Begin
+            Send WriteString of ghoApplication CS_Settings CS_GridRowBackgroundColor (psGrcStored(Self))
+        End
+        Set private.psGridRowBackgroundColor of ghoApplication to (psGrcRemembered(Self))
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_psGridRowBackgroundColor_The_Default
+        String sColor
+        Get psGridRowBackgroundColor of ghoApplication to sColor
+        Send AssertSAreEqual (String(clActiveRow)) sColor "Nothing is stored: the library's own colour."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_psGridRowBackgroundColor_The_Stored_Colour
+        String sColor
+        Send WriteString of ghoApplication CS_Settings CS_GridRowBackgroundColor "123456"
+        Get psGridRowBackgroundColor of ghoApplication to sColor
+        Send AssertSAreEqual "123456" sColor "The colour in the registry."
+    End_Procedure
+
+    // clBlueGrey is a name this library had before.
+    { Published = True }
+    Procedure Test_psGridRowBackgroundColor_The_Old_Name_Of_A_Colour
+        String sColor
+        Send WriteString of ghoApplication CS_Settings CS_GridRowBackgroundColor "clBlueGrey"
+        Get psGridRowBackgroundColor of ghoApplication to sColor
+        Send AssertSAreEqual "clStatusBarColor" sColor "The name it has now."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_psGridRowBackgroundColor_Is_Read_Once
+        String sColor
+        Send WriteString of ghoApplication CS_Settings CS_GridRowBackgroundColor "123456"
+        Get psGridRowBackgroundColor of ghoApplication to sColor
+        Send WriteString of ghoApplication CS_Settings CS_GridRowBackgroundColor "654321"
+        Get psGridRowBackgroundColor of ghoApplication to sColor
+        Send AssertSAreEqual "123456" sColor "The first one read is remembered."
+    End_Procedure
+
+End_Object
+
+Object oRDCApplication_MoreTests2 is a cTestFixture
+    Set psTestFixtureName to "cRDCApplication - the name of a command bar position"
+
+    { Published = True }
+    Procedure Test_StringTypeModernizePanel_Top
+        String sResult
+        Get StringTypeModernizePanel of ghoApplication xtpBarTop to sResult
+        Send AssertSAreEqual "xtpBarTop" sResult "The bar at the top."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_StringTypeModernizePanel_Bottom
+        String sResult
+        Get StringTypeModernizePanel of ghoApplication xtpBarBottom to sResult
+        Send AssertSAreEqual "xtpBarBottom" sResult "The bar at the bottom."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_StringTypeModernizePanel_Left
+        String sResult
+        Get StringTypeModernizePanel of ghoApplication xtpBarLeft to sResult
+        Send AssertSAreEqual "xtpBarLeft" sResult "The bar at the left."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_StringTypeModernizePanel_Right
+        String sResult
+        Get StringTypeModernizePanel of ghoApplication xtpBarRight to sResult
+        Send AssertSAreEqual "xtpBarRight" sResult "The bar at the right."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_StringTypeModernizePanel_Floating
+        String sResult
+        Get StringTypeModernizePanel of ghoApplication xtpBarFloating to sResult
+        Send AssertSAreEqual "xtpBarFloating" sResult "The bar that floats."
+    End_Procedure
+
+    // One below the first position and one past the last: neither has a name.
+    { Published = True }
+    Procedure Test_StringTypeModernizePanel_No_Such_Position
+        String sResult
+        Get StringTypeModernizePanel of ghoApplication (xtpBarTop - 1) to sResult
+        Send AssertSAreEqual "" sResult "One below the first position."
+        Get StringTypeModernizePanel of ghoApplication (xtpBarFloating + 1) to sResult
+        Send AssertSAreEqual "" sResult "One past the last position."
+    End_Procedure
+
+End_Object
+
+Object oRDCApplication_MoreTests is a cTestFixture
+    Set psTestFixtureName to "cRDCApplication - the name of a tab position"
+
+    { Published = True }
+    Procedure Test_StringType_Top
+        String sResult
+        Get StringType of ghoApplication xtpTabPositionTop to sResult
+        Send AssertSAreEqual "xtpTabPositionTop" sResult "The tabs at the top."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_StringType_Left
+        String sResult
+        Get StringType of ghoApplication xtpTabPositionLeft to sResult
+        Send AssertSAreEqual "xtpTabPositionLeft" sResult "The tabs at the left."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_StringType_Bottom
+        String sResult
+        Get StringType of ghoApplication xtpTabPositionBottom to sResult
+        Send AssertSAreEqual "xtpTabPositionBottom" sResult "The tabs at the bottom."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_StringType_Right
+        String sResult
+        Get StringType of ghoApplication xtpTabPositionRight to sResult
+        Send AssertSAreEqual "xtpTabPositionRight" sResult "The tabs at the right."
+    End_Procedure
+
+    // One below the first position and one past the last: neither is a tab position, so there is no name.
+    { Published = True }
+    Procedure Test_StringType_No_Such_Position
+        String sResult
+        Get StringType of ghoApplication (xtpTabPositionTop - 1) to sResult
+        Send AssertSAreEqual "" sResult "One below the first position."
+        Get StringType of ghoApplication (xtpTabPositionRight + 1) to sResult
+        Send AssertSAreEqual "" sResult "One past the last position."
+    End_Procedure
+
+End_Object

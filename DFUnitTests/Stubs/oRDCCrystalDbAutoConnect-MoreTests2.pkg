@@ -1,0 +1,78 @@
+﻿// Unit test stubs for AppSrc\cRDCCrystalDbAutoConnect.pkg, written by DFUnitTestBuilder 2026-12-25.
+// The methods in that file that no test calls, riskiest first. Fill in each TODO, and delete a stub that is
+// not worth a test. Once filled in, '4. Run tests' moves it to DFUnitTests - into the test file of its name there.
+// The expected values are placeholders (0, "", True, or Send Assert False): until each is filled in, a stub passes or fails by chance.
+// LEFT AS STUBS, and not in the test program, as in oRDCCrystalDbAutoConnect-Tests.pkg: the package creates the object
+// oCrystalDbAutoConnect at its end (rule 11 of AGENTS.md), and does not compile by itself.
+Use cRDCCrystalDbAutoConnect.pkg
+
+Object oRDCCrystalDbAutoConnect_MoreTests2 is a cTestFixture
+
+    { Published = True }
+    Procedure Test_CheckForCrystalRDC
+        Handle hoSubject
+        Boolean bResult
+
+        // TODO: fill in this test, then delete the next two lines. Until then it calls nothing.
+        Send Skip "CheckForCrystalRDC: TODO - not filled in yet"
+        Procedure_Return
+
+        Get Create (RefClass(cCrystalDbAutoConnect)) to hoSubject
+        Get CheckForCrystalRDC of hoSubject to bResult
+        Send Assert (bResult = True) "CheckForCrystalRDC"   // TODO: True or False?
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_CheckCrystalEnvironment
+        Handle hoSubject
+        Boolean bResult
+
+        // TODO: fill in this test, then delete the next two lines. Until then it calls nothing.
+        Send Skip "CheckCrystalEnvironment: TODO - not filled in yet"
+        Procedure_Return
+
+        Get Create (RefClass(cCrystalDbAutoConnect)) to hoSubject
+        Get CheckCrystalEnvironment of hoSubject to bResult
+        Send Assert (bResult = True) "CheckCrystalEnvironment"   // TODO: True or False?
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_AddVersionInfo
+        Handle hoSubject
+        String sDLLName
+
+        // TODO: fill in this test, then delete the next two lines. Until then it calls nothing.
+        Send Skip "AddVersionInfo: TODO - not filled in yet"
+        Procedure_Return
+
+        Get Create (RefClass(cCrystalDbAutoConnect)) to hoSubject
+        // TODO: give the parameters values, and set up what AddVersionInfo needs.
+        Send AddVersionInfo of hoSubject sDLLName
+        Send Assert False "AddVersionInfo: TODO - check what it changed"
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Crystal_ADO_Settings
+        Handle hoSubject
+        Handle hoDatabaseTable
+        String sDataSource
+        String sInitialCatalog
+        String sUserID
+        String sPassword
+        Boolean bResult
+
+        // TODO: fill in this test, then delete the next two lines. Until then it calls nothing.
+        Send Skip "Crystal_ADO_Settings: TODO - not filled in yet"
+        Procedure_Return
+
+        Get Create (RefClass(cCrystalDbAutoConnect)) to hoSubject
+        // TODO: give the parameters values, and set up what Crystal_ADO_Settings needs.
+        Get Crystal_ADO_Settings of hoSubject hoDatabaseTable sDataSource sInitialCatalog sUserID sPassword to bResult
+        Send Assert (bResult = True) "Crystal_ADO_Settings"   // TODO: True or False?
+        Send Destroy of hoSubject
+    End_Procedure
+
+End_Object

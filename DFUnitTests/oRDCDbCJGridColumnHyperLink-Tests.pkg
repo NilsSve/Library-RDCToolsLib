@@ -1,0 +1,158 @@
+﻿// oRDCDbCJGridColumnHyperLink-Tests.pkg - cDbCJGridColumnHyperLink's DrawCell: which cells get a hyperlink, and which lose
+// the one they have.
+//
+// No grid is shown: the CodeJock objects are stand-ins. DrawCell creates one of them itself, the hyperlinks of the cell, by
+// the name of its class. Three methods of that class are therefore replaced below, for the whole test program: they ask
+// the fixture, which is the parent of the column. The other hyperlink column's tests replace them in the same way.
+Use DFUnit\Fixturing\Fixture.pkg
+Use DFAllEnt.pkg
+Use cCJGrid.pkg
+Use cRDCDbCJGridColumnHyperLink.pkg
+
+Register_Function HypLinkCount Returns Integer
+Register_Procedure HypAddLink Integer iFrom Integer iLength
+Register_Procedure HypRemoveLinks
+
+Function ComCount for cCJGridHyperlinks Returns Integer
+    Integer iCount
+    Delegate Get HypLinkCount to iCount
+    Function_Return iCount
+End_Function
+
+Function ComAddHyperlink for cCJGridHyperlinks Integer llHyperTextBegin Integer llHyperTextLen Returns Variant
+    Delegate Send HypAddLink llHyperTextBegin llHyperTextLen
+    Function_Return (NullComObject())
+End_Function
+
+Procedure ComRemoveAll for cCJGridHyperlinks
+    Delegate Send HypRemoveLinks
+End_Procedure
+
+// The cell, and how it looks.
+Class cHydTestItem is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Variant ComHyperlinks
+        Property Boolean ComFocusable False
+        Set ComHyperlinks to (NullComObject())
+    End_Procedure
+End_Class
+
+Class cHydTestMetrics is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property String ComText "not drawn"
+        Property Integer ComBackColor 0
+        Property Integer ComForeColor 0
+    End_Procedure
+End_Class
+
+// A column with a hyperlink in row 2 only.
+Class cHydTestColumn is a cDbCJGridColumnHyperLink
+    Function IsHyperlink Integer iRow Returns Boolean
+        Function_Return (iRow = 2)
+    End_Function
+End_Class
+
+Object oRDCDbCJGridColumnHyperLink_Tests is a cTestFixture
+    Set psTestFixtureName to "cDbCJGridColumnHyperLink - the hyperlink of a cell"
+
+    Property Handle  phoHydItem 0
+    Property Handle  phoHydMetrics 0
+    Property Integer piHydLinks 0       // the hyperlinks the cell has
+    Property String  psHydDone ""
+
+    // *** What the column asks of its grid ***
+
+    Procedure RegisterColumn Handle hoColumn
+    End_Procedure
+
+    Procedure DeferredRedraw
+    End_Procedure
+
+    // *** What the hyperlinks of the cell are asked ***
+
+    Function HypLinkCount Returns Integer
+        Function_Return (piHydLinks(Self))
+    End_Function
+
+    Procedure HypAddLink Integer iFrom Integer iLength
+        Set psHydDone to (psHydDone(Self) + "[add" * String(iFrom) * String(iLength) + "]")
+    End_Procedure
+
+    Procedure HypRemoveLinks
+        Set psHydDone to (psHydDone(Self) + "[remove all]")
+    End_Procedure
+
+    Procedure Setup
+        Handle ho
+
+        Get Create (RefClass(cHydTestItem)) to ho
+        Set phoHydItem to ho
+        Get Create (RefClass(cHydTestMetrics)) to ho
+        Set phoHydMetrics to ho
+        Set piHydLinks to 0
+        Set psHydDone to ""
+    End_Procedure
+
+    Procedure TearDown
+        Send Destroy of (phoHydItem(Self))
+        Send Destroy of (phoHydMetrics(Self))
+    End_Procedure
+
+    // Draws "example.com", 11 letters, in row iRow of a column of the class hcColumn. iLinks: the hyperlinks the cell has.
+    Procedure HydDraw Handle hcColumn Boolean bHyperlink Integer iRow Integer iLinks
+        Handle hoColumn
+
+        Set piHydLinks to iLinks
+        Get Create hcColumn to hoColumn
+        Set pbHyperlink of hoColumn to bHyperlink
+        Send DrawCell of hoColumn 0 (phoHydItem(Self)) (phoHydMetrics(Self)) iRow "example.com"
+        Send Destroy of hoColumn
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_DrawCell_A_Hyperlink_Over_The_Whole_Text
+        Send HydDraw (RefClass(cHydTestColumn)) True 2 0
+        Send AssertSAreEqual "[add 0 11]" (psHydDone(Self)) "From the first letter, all 11 of them."
+        Send AssertSAreEqual "example.com" (ComText(phoHydMetrics(Self))) "The cell is drawn as any other."
+    End_Procedure
+
+    // A cell is drawn again and again: the hyperlink is added the first time only.
+    { Published = True }
+    Procedure Test_DrawCell_The_Hyperlink_Is_There_Already
+        Send HydDraw (RefClass(cHydTestColumn)) True 2 1
+        Send AssertSAreEqual "" (psHydDone(Self)) "No second one."
+        Send AssertSAreEqual "example.com" (ComText(phoHydMetrics(Self))) "The cell is drawn as any other."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_DrawCell_A_Row_Without_A_Hyperlink
+        Send HydDraw (RefClass(cHydTestColumn)) True 1 0
+        Send AssertSAreEqual "" (psHydDone(Self)) "Row 1 gets none, and there is none to take away."
+        Send AssertSAreEqual "example.com" (ComText(phoHydMetrics(Self))) "The cell is drawn as any other."
+    End_Procedure
+
+    // CodeJock uses the item of a row that scrolled away for another row.
+    { Published = True }
+    Procedure Test_DrawCell_Takes_The_Hyperlink_Of_Another_Row_Away
+        Send HydDraw (RefClass(cHydTestColumn)) True 1 1
+        Send AssertSAreEqual "[remove all]" (psHydDone(Self)) "Row 1 has no hyperlink."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_DrawCell_pbHyperlink_Off_Is_No_Hyperlink
+        Send HydDraw (RefClass(cHydTestColumn)) False 2 0
+        Send AssertSAreEqual "" (psHydDone(Self)) "Row 2 would have one, but the column has them off."
+        Send HydDraw (RefClass(cHydTestColumn)) False 2 1
+        Send AssertSAreEqual "[remove all]" (psHydDone(Self)) "One that is there goes."
+    End_Procedure
+
+    // IsHyperlink says no until a program has its own.
+    { Published = True }
+    Procedure Test_DrawCell_The_Class_Itself_Has_No_Hyperlinks
+        Send HydDraw (RefClass(cDbCJGridColumnHyperLink)) True 2 0
+        Send AssertSAreEqual "" (psHydDone(Self)) "Not even with pbHyperlink on."
+    End_Procedure
+
+End_Object

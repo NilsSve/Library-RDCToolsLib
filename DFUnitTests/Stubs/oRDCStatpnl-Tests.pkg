@@ -1,0 +1,36 @@
+﻿// Unit test stubs for AppSrc\RDCStatpnl.pkg, written by DFUnitTestBuilder 2026-12-23.
+// The methods in that file that no test calls, riskiest first. Fill in each TODO, and delete a stub that is
+// not worth a test. Once filled in, '4. Run tests' moves it to DFUnitTests - into the test file of its name there.
+// The expected values are placeholders (0, "", True, or Send Assert False): until each is filled in, a stub passes or fails by chance.
+// LEFT AS A STUB, and not in the test program: RDCStatpnl.pkg does not compile there. Its two Overloaded UpdateStatusBar
+// clash with the Register_Procedure UpdateStatusBar in cDataBaseFunctionsClass.pkg (error 4390, lines 180 and 189).
+// The other order fails too (error 4390, line 37 of that package). Without that package it does compile (checked 2026-12-24).
+// It is also an object, oRDCStatusPanel, not a class: a Use of it would make it the program's ghoStatusPanel (rule 11
+// of AGENTS.md), and there is no class to test the method through.
+Use RDCStatpnl.pkg
+
+Object oRDCStatpnl_Tests is a cTestFixture
+
+    { Published = True }
+    Procedure Test_Initialize_StatusPanel
+        Handle hoSubject
+        String sCaption
+        String sTitle
+        String sMessage
+        String sAnimationFile
+
+        // TODO: fill in this test, then delete the next two lines. Until then it calls nothing.
+        Send Skip "Initialize_StatusPanel: TODO - not filled in yet"
+        Procedure_Return
+
+        Move 0 to hoSubject   // TODO: the object that declares Initialize_StatusPanel
+        If (hoSubject = 0) Begin
+            Send Assert False "Initialize_StatusPanel: TODO - point hoSubject at the object that declares it"
+            Procedure_Return
+        End
+        // TODO: give the parameters values, and set up what Initialize_StatusPanel needs.
+        Send Initialize_StatusPanel of hoSubject sCaption sTitle sMessage sAnimationFile
+        Send Assert False "Initialize_StatusPanel: TODO - check what it changed"
+    End_Procedure
+
+End_Object

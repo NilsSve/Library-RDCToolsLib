@@ -1,0 +1,836 @@
+﻿// oRDCSplitterContainerMixin-Tests.pkg - cSplitterContainerMixin: where the two panels of a splitter container and the
+// splitter between them go, and what happens when the parent gets another size.
+//
+// There is no window: the container, its panels and the splitter are plain objects that keep the size and the location
+// they are given. The fixture is the parent of the container.
+Use DFUnit\Fixturing\Fixture.pkg
+Use Windows.pkg
+Use cRDCSplitterContainerMixin.pkg
+
+// Something with a size and a location in pixels. As in Windows.pkg, they are set as two numbers, height and width or
+// row and column, and come back as one: the first in the high word, the second in the low.
+Class cSplTestBox is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Integer piSplSize 0
+        Property Integer piSplLocation 0
+        Property Integer piSplTimesSized 0
+        Property Integer piMinLocation 0    // a splitter is told how far it can be moved
+        Property Integer piMaxLocation 0
+    End_Procedure
+
+    Procedure Set GuiSize Integer iHeight Integer iWidth
+        Set piSplSize to ((iHeight * 65536) + iWidth)
+        Set piSplTimesSized to (piSplTimesSized(Self) + 1)
+    End_Procedure
+
+    Function GuiSize Returns Integer
+        Function_Return (piSplSize(Self))
+    End_Function
+
+    Procedure Set GuiLocation Integer iRow Integer iColumn
+        Set piSplLocation to ((iRow * 65536) + iColumn)
+    End_Procedure
+
+    Function GuiLocation Returns Integer
+        Function_Return (piSplLocation(Self))
+    End_Function
+
+    // "row,column height x width"
+    Function SplText Returns String
+        Integer iSize iLocation
+
+        Get piSplSize to iSize
+        Get piSplLocation to iLocation
+        Function_Return (String(Hi(iLocation)) + "," + String(Low(iLocation)) * String(Hi(iSize)) + "x" + String(Low(iSize)))
+    End_Function
+End_Class
+
+// The container. A dialog unit is 2 pixels high and 3 wide here, whatever the font of this computer.
+Class cSplTestContainer is a cSplTestBox
+    Import_Class_Protocol cSplitterContainerMixin
+
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Handle phSplWindow 0
+        Send Define_cSplitterContainerMixin
+    End_Procedure
+
+    Procedure Set Border_Style Integer eStyle
+    End_Procedure
+
+    Function Window_Handle Returns Handle
+        Function_Return (phSplWindow(Self))
+    End_Function
+
+    // No border, so all of it is inside.
+    Function GuiClientSize Returns Integer
+        Function_Return (piSplSize(Self))
+    End_Function
+
+    Function DialogToGui Integer iRow Integer iColumn Returns Integer
+        Function_Return ((iRow * 2 * 65536) + (iColumn * 3))
+    End_Function
+End_Class
+
+Object oRDCSplitterContainerMixin_Tests is a cTestFixture
+    Set psTestFixtureName to "cSplitterContainerMixin - the panels and the splitter"
+
+    Property Handle  phoSplContainer 0
+    Property Handle  phoSplFirst 0
+    Property Handle  phoSplLast 0
+    Property Handle  phoSplSplitter 0
+    Property Integer piSplParentSize 0
+
+    // The container asks its parent for this.
+    Function GuiClientSize Returns Integer
+        Function_Return (piSplParentSize(Self))
+    End_Function
+
+    // The panels are side by side in a container of 100 high and 400 wide, with a window. The splitter is 3 wide, and
+    // each panel is at least 20 dialog units: 60 pixels wide, or 40 high.
+    Procedure Setup
+        Handle hoContainer ho
+
+        Get Create (RefClass(cSplTestContainer)) to hoContainer
+        Set phoSplContainer to hoContainer
+        Get Create (RefClass(cSplTestBox)) to ho
+        Set phoSplFirst to ho
+        Set phoFirstPanel of hoContainer to ho
+        Get Create (RefClass(cSplTestBox)) to ho
+        Set phoSplLast to ho
+        Set phoLastPanel of hoContainer to ho
+        Get Create (RefClass(cSplTestBox)) to ho
+        Set phoSplSplitter to ho
+        Set phoSplitter of hoContainer to ho
+        Set GuiSize of hoContainer to 100 400
+        Set phSplWindow of hoContainer to 1
+    End_Procedure
+
+    Procedure TearDown
+        Send Destroy of (phoSplContainer(Self))
+        Send Destroy of (phoSplFirst(Self))
+        Send Destroy of (phoSplLast(Self))
+        Send Destroy of (phoSplSplitter(Self))
+    End_Procedure
+
+    // One above the other, in a container of 300 high and 200 wide.
+    Procedure SplOneAboveTheOther
+        Set pbSplitVertical of (phoSplContainer(Self)) to False
+        Set GuiSize of (phoSplContainer(Self)) to 300 200
+    End_Procedure
+
+    // The first panel, the splitter and the last panel, each as "row,column height x width".
+    Function SplLayout Returns String
+        Function_Return (SplText(phoSplFirst(Self)) + " |" * SplText(phoSplSplitter(Self)) + " |" * SplText(phoSplLast(Self)))
+    End_Function
+
+    // *** SizeSplitterComponents ***
+
+    { Published = True }
+    Procedure Test_SizeSplitterComponents_Side_By_Side
+        Integer iResult
+
+        Get SizeSplitterComponents of (phoSplContainer(Self)) 150 to iResult
+        Send AssertIAreEqual 150 iResult "The size of the first panel."
+        Send AssertSAreEqual "0,0 100x150 | 0,150 100x3 | 0,153 100x247" (SplLayout(Self)) "150 and 3 and 247 are the 400 of the container."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_SizeSplitterComponents_One_Above_The_Other
+        Integer iResult
+
+        Send SplOneAboveTheOther
+        Get SizeSplitterComponents of (phoSplContainer(Self)) 120 to iResult
+        Send AssertIAreEqual 120 iResult "The size of the first panel."
+        Send AssertSAreEqual "0,0 120x200 | 120,0 3x200 | 123,0 177x200" (SplLayout(Self)) "120 and 3 and 177 are the 300 of the container."
+    End_Procedure
+
+    // The size is 0 until somebody sets the location of the splitter.
+    { Published = True }
+    Procedure Test_SizeSplitterComponents_Zero_Is_The_Middle
+        Integer iResult
+
+        Get SizeSplitterComponents of (phoSplContainer(Self)) 0 to iResult
+        Send AssertIAreEqual 200 iResult "Half the width."
+        Send SplOneAboveTheOther
+        Get SizeSplitterComponents of (phoSplContainer(Self)) 0 to iResult
+        Send AssertIAreEqual 150 iResult "Half the height."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_SizeSplitterComponents_The_First_Panel_Keeps_Its_Minimum
+        Integer iResult
+
+        Get SizeSplitterComponents of (phoSplContainer(Self)) 59 to iResult
+        Send AssertIAreEqual 60 iResult "20 dialog units wide."
+        Send AssertSAreEqual "0,0 100x60 | 0,60 100x3 | 0,63 100x337" (SplLayout(Self)) "Everything goes by the 60."
+        Set piMinSplitterLocation of (phoSplContainer(Self)) to 30
+        Get SizeSplitterComponents of (phoSplContainer(Self)) 59 to iResult
+        Send AssertIAreEqual 90 iResult "A minimum of 30 dialog units."
+        Send AssertIAreEqual 90 (piMinLocation(phoSplSplitter(Self))) "The splitter is told, in pixels."
+        Send SplOneAboveTheOther
+        Get SizeSplitterComponents of (phoSplContainer(Self)) 59 to iResult
+        Send AssertIAreEqual 60 iResult "30 dialog units high."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_SizeSplitterComponents_The_Last_Panel_Keeps_Its_Minimum
+        Integer iResult
+
+        Get SizeSplitterComponents of (phoSplContainer(Self)) 341 to iResult
+        Send AssertIAreEqual 340 iResult "20 dialog units, 60 pixels, from the right side."
+        Set piMaxSplitterLocation of (phoSplContainer(Self)) to 30
+        Get SizeSplitterComponents of (phoSplContainer(Self)) 341 to iResult
+        Send AssertIAreEqual 310 iResult "30 dialog units, 90 pixels, from the right side."
+        Send AssertIAreEqual 90 (piMaxLocation(phoSplSplitter(Self))) "The splitter is told, in pixels."
+        Send SplOneAboveTheOther
+        Get SizeSplitterComponents of (phoSplContainer(Self)) 299 to iResult
+        Send AssertIAreEqual 240 iResult "30 dialog units, 60 pixels, from the bottom."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_SizeSplitterComponents_A_Wider_Splitter
+        Integer iResult
+
+        Set piSplitterWidth of (phoSplContainer(Self)) to 10
+        Get SizeSplitterComponents of (phoSplContainer(Self)) 150 to iResult
+        Send AssertSAreEqual "0,0 100x150 | 0,150 100x10 | 0,160 100x240" (SplLayout(Self)) "The last panel pays for it."
+        Send SplOneAboveTheOther
+        Get SizeSplitterComponents of (phoSplContainer(Self)) 120 to iResult
+        Send AssertSAreEqual "0,0 120x200 | 120,0 10x200 | 130,0 170x200" (SplLayout(Self)) "And so does the lower one."
+    End_Procedure
+
+    // *** piGuiSplitterLocation ***
+
+    // As when the location is set while the container is made: 10 is less than the minimum, but that is for later.
+    { Published = True }
+    Procedure Test_piGuiSplitterLocation_Without_A_Window_Is_Only_Kept
+        Set phSplWindow of (phoSplContainer(Self)) to 0
+        Set piGuiSplitterLocation of (phoSplContainer(Self)) to 10
+        Send AssertIAreEqual 10 (piGuiSplitterLocation(phoSplContainer(Self))) "As it was set."
+        Send AssertIAreEqual 0 (piSplTimesSized(phoSplFirst(Self))) "The panels are not touched."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_piGuiSplitterLocation_With_A_Window_Moves_The_Splitter
+        Set piGuiSplitterLocation of (phoSplContainer(Self)) to 150
+        Send AssertIAreEqual 150 (piGuiSplitterLocation(phoSplContainer(Self))) "As it was set."
+        Send AssertSAreEqual "0,0 100x150 | 0,150 100x3 | 0,153 100x247" (SplLayout(Self)) "The splitter is there."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_piGuiSplitterLocation_Says_Where_The_Splitter_Really_Is
+        Set piGuiSplitterLocation of (phoSplContainer(Self)) to 10
+        Send AssertIAreEqual 60 (piGuiSplitterLocation(phoSplContainer(Self))) "The minimum, not the 10 that was asked for."
+    End_Procedure
+
+    // *** ResizeSplitterContainer: the splitter is at 150, or at 120 from the top, and then the parent gets another size ***
+
+    { Published = True }
+    Procedure Test_ResizeSplitterContainer_Fills_The_Parent
+        Set GuiLocation of (phoSplContainer(Self)) to 7 9
+        Set piGuiSplitterLocation of (phoSplContainer(Self)) to 150
+        Set piSplParentSize to ((120 * 65536) + 500)
+        Send ResizeSplitterContainer of (phoSplContainer(Self))
+        Send AssertSAreEqual "0,0 120x500" (SplText(phoSplContainer(Self))) "The size of the parent, in its corner."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ResizeSplitterContainer_The_Left_Panel_Is_Fixed
+        Set piGuiSplitterLocation of (phoSplContainer(Self)) to 150
+        Set piSplParentSize to ((120 * 65536) + 500)
+        Send ResizeSplitterContainer of (phoSplContainer(Self))
+        Send AssertSAreEqual "0,0 120x150 | 0,150 120x3 | 0,153 120x347" (SplLayout(Self)) "The left panel is 150 still, which is what happens unless another is chosen."
+        Send AssertIAreEqual 150 (piGuiSplitterLocation(phoSplContainer(Self))) "The splitter did not move."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ResizeSplitterContainer_The_Right_Panel_Is_Fixed
+        Set peFixedPanel of (phoSplContainer(Self)) to fpFixLastPanel
+        Set piSplitterWidth of (phoSplContainer(Self)) to 10
+        Set piGuiSplitterLocation of (phoSplContainer(Self)) to 150
+        Set piSplParentSize to ((120 * 65536) + 500)
+        Send ResizeSplitterContainer of (phoSplContainer(Self))
+        Send AssertSAreEqual "0,0 120x250 | 0,250 120x10 | 0,260 120x240" (SplLayout(Self)) "The right panel is 240 still."
+        Send AssertIAreEqual 250 (piGuiSplitterLocation(phoSplContainer(Self))) "The splitter moved with it."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ResizeSplitterContainer_The_Upper_Panel_Is_Fixed
+        Send SplOneAboveTheOther
+        Set piGuiSplitterLocation of (phoSplContainer(Self)) to 120
+        Set piSplParentSize to ((400 * 65536) + 250)
+        Send ResizeSplitterContainer of (phoSplContainer(Self))
+        Send AssertSAreEqual "0,0 120x250 | 120,0 3x250 | 123,0 277x250" (SplLayout(Self)) "The upper panel is 120 still."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ResizeSplitterContainer_The_Lower_Panel_Is_Fixed
+        Send SplOneAboveTheOther
+        Set peFixedPanel of (phoSplContainer(Self)) to fpFixLastPanel
+        Set piSplitterWidth of (phoSplContainer(Self)) to 10
+        Set piGuiSplitterLocation of (phoSplContainer(Self)) to 120
+        Set piSplParentSize to ((400 * 65536) + 250)
+        Send ResizeSplitterContainer of (phoSplContainer(Self))
+        Send AssertSAreEqual "0,0 220x250 | 220,0 10x250 | 230,0 170x250" (SplLayout(Self)) "The lower panel is 170 still."
+    End_Procedure
+
+    // The fixed panel gives way when the parent gets too small for both.
+    { Published = True }
+    Procedure Test_ResizeSplitterContainer_The_Other_Panel_Keeps_Its_Minimum
+        Set piGuiSplitterLocation of (phoSplContainer(Self)) to 150
+        Set piSplParentSize to ((100 * 65536) + 180)
+        Send ResizeSplitterContainer of (phoSplContainer(Self))
+        Send AssertSAreEqual "0,0 100x120 | 0,120 100x3 | 0,123 100x57" (SplLayout(Self)) "The splitter is 60 from the right side."
+    End_Procedure
+
+End_Object
+
+Class cDaaTestBox is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Integer piDaaSize 0
+    End_Procedure
+
+    Procedure Set GuiSize Integer iHeight Integer iWidth
+        Set piDaaSize to ((iHeight * 65536) + iWidth)
+    End_Procedure
+
+    Function GuiSize Returns Integer
+        Function_Return (piDaaSize(Self))
+    End_Function
+
+    Procedure Set GuiLocation Integer iRow Integer iColumn
+    End_Procedure
+
+    // "height x width"
+    Function DaaText Returns String
+        Integer iSize
+
+        Get piDaaSize to iSize
+        Function_Return (String(Hi(iSize)) + "x" + String(Low(iSize)))
+    End_Function
+End_Class
+
+// The container. A dialog unit is a pixel here.
+Class cDaaTestContainer is a cDaaTestBox
+    Import_Class_Protocol cSplitterContainerMixin
+
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Handle phDaaWindow 0
+        Send Define_cSplitterContainerMixin
+    End_Procedure
+
+    Procedure Set Border_Style Integer eStyle
+    End_Procedure
+
+    Function Window_Handle Returns Handle
+        Function_Return (phDaaWindow(Self))
+    End_Function
+
+    // No border, so all of it is inside.
+    Function GuiClientSize Returns Integer
+        Function_Return (piDaaSize(Self))
+    End_Function
+
+    Function DialogToGui Integer iRow Integer iColumn Returns Integer
+        Function_Return ((iRow * 65536) + iColumn)
+    End_Function
+End_Class
+
+Object oRDCSplitterContainerMixin_Anchors_Tests is a cTestFixture
+    Set psTestFixtureName to "cSplitterContainerMixin - DoApplyAnchors"
+
+    Property Handle phoDaaContainer 0
+    Property Handle phoDaaFirst 0
+    Property Handle phoDaaLast 0
+    Property Handle phoDaaSplitter 0
+
+    // The container asks its parent for this: 120 high and 500 wide.
+    Function GuiClientSize Returns Integer
+        Function_Return ((120 * 65536) + 500)
+    End_Function
+
+    // The container is 100 high and 400 wide, and its first panel is 150 of that.
+    Procedure Setup
+        Handle hoContainer ho
+
+        Get Create (RefClass(cDaaTestContainer)) to hoContainer
+        Set phoDaaContainer to hoContainer
+        Get Create (RefClass(cDaaTestBox)) to ho
+        Set phoDaaFirst to ho
+        Set phoFirstPanel of hoContainer to ho
+        Get Create (RefClass(cDaaTestBox)) to ho
+        Set phoDaaLast to ho
+        Set phoLastPanel of hoContainer to ho
+        Get Create (RefClass(cDaaTestBox)) to ho
+        Set phoDaaSplitter to ho
+        Set phoSplitter of hoContainer to ho
+        Set GuiSize of hoContainer to 100 400
+        Set GuiSize of (phoDaaFirst(Self)) to 100 150
+        Set GuiSize of (phoDaaLast(Self)) to 100 247
+    End_Procedure
+
+    Procedure TearDown
+        Send Destroy of (phoDaaContainer(Self))
+        Send Destroy of (phoDaaFirst(Self))
+        Send Destroy of (phoDaaLast(Self))
+        Send Destroy of (phoDaaSplitter(Self))
+    End_Procedure
+
+    // The container, its first panel and its last one, each as "height x width".
+    Function DaaSizes Returns String
+        Function_Return (DaaText(phoDaaContainer(Self)) + " |" * DaaText(phoDaaFirst(Self)) + " |" * DaaText(phoDaaLast(Self)))
+    End_Function
+
+    { Published = True }
+    Procedure Test_DoApplyAnchors_With_A_Window_Follows_The_Parent
+        Set phDaaWindow of (phoDaaContainer(Self)) to 1
+        Send DoApplyAnchors of (phoDaaContainer(Self)) 0 0
+        Send AssertSAreEqual "120x500 | 120x150 | 120x347" (DaaSizes(Self)) "The size of the parent; the first panel keeps its width, and the last one gets the rest."
+    End_Procedure
+
+    // The parent can be sized before the container is on the screen.
+    { Published = True }
+    Procedure Test_DoApplyAnchors_Without_A_Window_Changes_Nothing
+        Send DoApplyAnchors of (phoDaaContainer(Self)) 0 0
+        Send AssertSAreEqual "100x400 | 100x150 | 100x247" (DaaSizes(Self)) "Everything has the size it had."
+    End_Procedure
+
+End_Object
+
+// A panel of a splitter container: it tells its parent, the container, about itself as it is created.
+Class cScpTestPanel is a cObject
+    Import_Class_Protocol cSplitterContainerChildMixin
+
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Send Define_cSplitterContainerChildMixin
+    End_Procedure
+End_Class
+
+Object oRDCSplitterContainerMixin_Child_Tests is a cTestFixture
+    Set psTestFixtureName to "cSplitterContainerChildMixin - the first and the last panel"
+
+    // The fixture is the container of the panels, and is told here which is which.
+    Property Handle phoFirstPanel 0
+    Property Handle phoLastPanel 0
+
+    Procedure Setup
+        Set phoFirstPanel to 0
+        Set phoLastPanel to 0
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Define_cSplitterContainerChildMixin_One_Panel_Is_The_First
+        Handle hoPanel hoFirst hoLast
+
+        Get Create (RefClass(cScpTestPanel)) to hoPanel
+        Get phoFirstPanel to hoFirst
+        Get phoLastPanel to hoLast
+        Send Destroy of hoPanel
+        Send AssertIAreEqual hoPanel hoFirst "The first one made is the first panel."
+        Send AssertIAreEqual 0 hoLast "There is no last panel yet."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Define_cSplitterContainerChildMixin_The_Second_Is_The_Last
+        Handle hoPanel1 hoPanel2 hoFirst hoLast
+
+        Get Create (RefClass(cScpTestPanel)) to hoPanel1
+        Get Create (RefClass(cScpTestPanel)) to hoPanel2
+        Get phoFirstPanel to hoFirst
+        Get phoLastPanel to hoLast
+        Send Destroy of hoPanel1
+        Send Destroy of hoPanel2
+        Send AssertIAreEqual hoPanel1 hoFirst "The first panel is the one made first still."
+        Send AssertIAreEqual hoPanel2 hoLast "The one made after it is the last panel."
+    End_Procedure
+
+End_Object
+
+Class cMspTestBox is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Integer piMspSize 0
+    End_Procedure
+
+    Procedure Set GuiSize Integer iHeight Integer iWidth
+        Set piMspSize to ((iHeight * 65536) + iWidth)
+    End_Procedure
+
+    Function GuiSize Returns Integer
+        Function_Return (piMspSize(Self))
+    End_Function
+
+    Procedure Set GuiLocation Integer iRow Integer iColumn
+    End_Procedure
+
+    // "height x width"
+    Function MspText Returns String
+        Integer iSize
+
+        Get piMspSize to iSize
+        Function_Return (String(Hi(iSize)) + "x" + String(Low(iSize)))
+    End_Function
+End_Class
+
+// The container. A dialog unit is 2 pixels high and 3 wide here, whatever the font of this computer.
+Class cMspTestContainer is a cMspTestBox
+    Import_Class_Protocol cSplitterContainerMixin
+
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Send Define_cSplitterContainerMixin
+    End_Procedure
+
+    Procedure Set Border_Style Integer eStyle
+    End_Procedure
+
+    Function Window_Handle Returns Handle
+        Function_Return 1
+    End_Function
+
+    // No border, so all of it is inside.
+    Function GuiClientSize Returns Integer
+        Function_Return (piMspSize(Self))
+    End_Function
+
+    Function DialogToGui Integer iRow Integer iColumn Returns Integer
+        Function_Return ((iRow * 2 * 65536) + (iColumn * 3))
+    End_Function
+End_Class
+
+Object oRDCSplitterContainerMixin_Move_Tests is a cTestFixture
+    Set psTestFixtureName to "cSplitterContainerMixin - the user drags the splitter"
+
+    Property Handle phoMspContainer 0
+    Property Handle phoMspFirst 0
+    Property Handle phoMspLast 0
+    Property Handle phoMspSplitter 0
+
+    Procedure Setup
+        Handle hoContainer ho
+
+        Get Create (RefClass(cMspTestContainer)) to hoContainer
+        Set phoMspContainer to hoContainer
+        Get Create (RefClass(cMspTestBox)) to ho
+        Set phoMspFirst to ho
+        Set phoFirstPanel of hoContainer to ho
+        Get Create (RefClass(cMspTestBox)) to ho
+        Set phoMspLast to ho
+        Set phoLastPanel of hoContainer to ho
+        Get Create (RefClass(cMspTestBox)) to ho
+        Set phoMspSplitter to ho
+        Set phoSplitter of hoContainer to ho
+    End_Procedure
+
+    Procedure TearDown
+        Send Destroy of (phoMspContainer(Self))
+        Send Destroy of (phoMspFirst(Self))
+        Send Destroy of (phoMspLast(Self))
+        Send Destroy of (phoMspSplitter(Self))
+    End_Procedure
+
+    // Side by side in 100 high and 400 wide, or one above the other in 300 high and 200 wide. The splitter, 3 pixels, is at
+    // iAt. Each panel is at least 20 dialog units: 60 pixels wide, or 40 high.
+    Procedure MspStart Boolean bSideBySide Integer iAt
+        Set pbSplitVertical of (phoMspContainer(Self)) to bSideBySide
+        If (bSideBySide) Begin
+            Set GuiSize of (phoMspContainer(Self)) to 100 400
+        End
+        Else Begin
+            Set GuiSize of (phoMspContainer(Self)) to 300 200
+        End
+        Set piGuiSplitterLocation of (phoMspContainer(Self)) to iAt
+    End_Procedure
+
+    // The sizes of the first and the last panel.
+    Function MspPanels Returns String
+        Function_Return (MspText(phoMspFirst(Self)) + " |" * MspText(phoMspLast(Self)))
+    End_Function
+
+    { Published = True }
+    Procedure Test_MoveSplitter_Side_By_Side
+        Send MspStart True 150
+        Send MoveSplitter of (phoMspContainer(Self)) 50
+        Send AssertSAreEqual "100x200 | 100x197" (MspPanels(Self)) "50 to the right, from 150."
+        Send MoveSplitter of (phoMspContainer(Self)) -30
+        Send AssertSAreEqual "100x170 | 100x227" (MspPanels(Self)) "Then 30 back to the left."
+        Send AssertIAreEqual 170 (piGuiSplitterLocation(phoMspContainer(Self))) "The container keeps where it is now."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_MoveSplitter_One_Above_The_Other
+        Send MspStart False 120
+        Send MoveSplitter of (phoMspContainer(Self)) 50
+        Send AssertSAreEqual "170x200 | 127x200" (MspPanels(Self)) "50 down, from 120."
+        Send MoveSplitter of (phoMspContainer(Self)) -30
+        Send AssertSAreEqual "140x200 | 157x200" (MspPanels(Self)) "Then 30 up again."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_MoveSplitter_No_Further_Than_The_Limits
+        Send MspStart True 150
+        Send MoveSplitter of (phoMspContainer(Self)) 500
+        Send AssertIAreEqual 340 (piGuiSplitterLocation(phoMspContainer(Self))) "60 pixels from the right side."
+        Send MoveSplitter of (phoMspContainer(Self)) -500
+        Send AssertIAreEqual 60 (piGuiSplitterLocation(phoMspContainer(Self))) "60 pixels from the left side."
+    End_Procedure
+
+End_Object
+
+Register_Procedure SpgSplitterGone
+
+// Something with a size and a location in pixels, two numbers in one as in Windows.pkg: the first in the high word.
+Class cSpgTestBox is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Integer piSpgSize 0
+        Property Integer piSpgLocation 0
+        Property Integer piSpgPaged -1
+    End_Procedure
+
+    Procedure Page Integer iPageObject
+        Set piSpgPaged to iPageObject
+    End_Procedure
+
+    Procedure Set GuiSize Integer iHeight Integer iWidth
+        Set piSpgSize to ((iHeight * 65536) + iWidth)
+    End_Procedure
+
+    Function GuiSize Returns Integer
+        Function_Return (piSpgSize(Self))
+    End_Function
+
+    Procedure Set GuiLocation Integer iRow Integer iColumn
+        Set piSpgLocation to ((iRow * 65536) + iColumn)
+    End_Procedure
+
+    Function GuiLocation Returns Integer
+        Function_Return (piSpgLocation(Self))
+    End_Function
+
+    // "row,column height x width"
+    Function SpgText Returns String
+        Integer iSize iLocation
+
+        Get piSpgSize to iSize
+        Get piSpgLocation to iLocation
+        Function_Return (String(Hi(iLocation)) + "," + String(Low(iLocation)) * String(Hi(iSize)) + "x" + String(Low(iSize)))
+    End_Function
+End_Class
+
+Class cSpgTestSplitter is a cSpgTestBox
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Integer Color -1
+        Property Boolean pbSplitVertical False
+        Property Integer piMinLocation 0
+        Property Integer piMaxLocation 0
+    End_Procedure
+
+    Procedure Destroy_Object
+        Delegate Send SpgSplitterGone
+        Forward Send Destroy_Object
+    End_Procedure
+End_Class
+
+// A dialog unit is 2 pixels high and 3 wide here, whatever the font of this computer.
+Class cSpgTestMixed is a cSpgTestBox
+    Import_Class_Protocol cSplitterContainerMixin
+
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Boolean pbSpgNoSplitter False
+        Send Define_cSplitterContainerMixin
+    End_Procedure
+
+    Procedure Set Border_Style Integer eStyle
+    End_Procedure
+
+    Function Window_Handle Returns Handle
+        Function_Return 1
+    End_Function
+
+    Procedure Adjust_Logicals
+    End_Procedure
+
+    // No border, so all of it is inside.
+    Function GuiClientSize Returns Integer
+        Function_Return (piSpgSize(Self))
+    End_Function
+
+    Function DialogToGui Integer iRow Integer iColumn Returns Integer
+        Function_Return ((iRow * 2 * 65536) + (iColumn * 3))
+    End_Function
+End_Class
+
+// With a splitter that has no window: a class may have its own CreateSplitter.
+Class cSpgTestContainer is a cSpgTestMixed
+    Function CreateSplitter Returns Handle
+        Handle hoSplitter
+        If (pbSpgNoSplitter(Self)) Begin
+            Function_Return 0
+        End
+        Get Create (RefClass(cSpgTestSplitter)) to hoSplitter
+        Function_Return hoSplitter
+    End_Function
+End_Class
+
+// Takes the errors. DFUnit's ExpectError is no use here: it says nothing when the error does not come.
+Class cSpgTestErrors is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property String psSpgErrors ""
+    End_Procedure
+
+    Procedure Error_Report Integer iError Integer iLine String sText
+        Set psSpgErrors to (psSpgErrors(Self) + "[" + String(iError) + "]")
+    End_Procedure
+End_Class
+
+Object oRDCSplitterContainerMixin_MoreTests is a cTestFixture
+    Set psTestFixtureName to "cSplitterContainerMixin - Page"
+
+    Property Handle  phoSpgContainer 0
+    Property Handle  phoSpgFirst 0
+    Property Handle  phoSpgLast 0
+    Property Integer piSpgSplittersGone 0
+
+    // The container asks its parent for this: 120 high and 500 wide.
+    Function GetContainerClientSize Returns Integer
+        Function_Return ((120 * 65536) + 500)
+    End_Function
+
+    Procedure SpgSplitterGone
+        Set piSpgSplittersGone to (piSpgSplittersGone(Self) + 1)
+    End_Procedure
+
+    // The container has another size and place than its parent gives it.
+    Procedure Setup
+        Handle hoContainer ho
+
+        Get Create (RefClass(cSpgTestContainer)) to hoContainer
+        Set phoSpgContainer to hoContainer
+        Get Create (RefClass(cSpgTestBox)) to ho
+        Set phoSpgFirst to ho
+        Set phoFirstPanel of hoContainer to ho
+        Get Create (RefClass(cSpgTestBox)) to ho
+        Set phoSpgLast to ho
+        Set phoLastPanel of hoContainer to ho
+        Set GuiSize of hoContainer to 10 20
+        Set GuiLocation of hoContainer to 7 9
+        Set piPrivateSplitterLocation of hoContainer to 150
+        Set piSpgSplittersGone to 0
+    End_Procedure
+
+    Procedure TearDown
+        Send Destroy of (phoSpgContainer(Self))
+        Send Destroy of (phoSpgFirst(Self))
+        Send Destroy of (phoSpgLast(Self))
+    End_Procedure
+
+    // The first panel, the splitter and the last panel, each as "row,column height x width".
+    Function SpgLayout Returns String
+        Handle hoSplitter
+        Get phoSplitter of (phoSpgContainer(Self)) to hoSplitter
+        If (hoSplitter = 0) Begin
+            Function_Return "no splitter"
+        End
+        Function_Return (SpgText(phoSpgFirst(Self)) + " |" * SpgText(hoSplitter) + " |" * SpgText(phoSpgLast(Self)))
+    End_Function
+
+    { Published = True }
+    Procedure Test_Page_Fills_The_Parent_And_Places_The_Panels
+        Send Page of (phoSpgContainer(Self)) 1
+        Send AssertIAreEqual 1 (piSpgPaged(phoSpgContainer(Self))) "The container itself is paged first."
+        Send AssertSAreEqual "0,0 120x500" (SpgText(phoSpgContainer(Self))) "The size of the parent, in its corner."
+        Send AssertSAreEqual "0,0 120x150 | 0,150 120x3 | 0,153 120x347" (SpgLayout(Self)) "The splitter is at 150, as was set before."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Page_One_Above_The_Other
+        Set pbSplitVertical of (phoSpgContainer(Self)) to False
+        Set piPrivateSplitterLocation of (phoSpgContainer(Self)) to 50
+        Send Page of (phoSpgContainer(Self)) 1
+        Send AssertSAreEqual "0,0 50x500 | 50,0 3x500 | 53,0 67x500" (SpgLayout(Self)) "50 and 3 and 67 are the 120 of the parent."
+    End_Procedure
+
+    // The minimums are in dialog units, and the splitter wants pixels.
+    { Published = True }
+    Procedure Test_Page_Tells_The_Splitter_What_The_Container_Was_Told
+        Handle hoSplitter
+
+        Set piSplitterColor of (phoSpgContainer(Self)) to clRed
+        Set piMinSplitterLocation of (phoSpgContainer(Self)) to 30
+        Set piMaxSplitterLocation of (phoSpgContainer(Self)) to 25
+        Send Page of (phoSpgContainer(Self)) 1
+        Get phoSplitter of (phoSpgContainer(Self)) to hoSplitter
+        Send Assert (hoSplitter <> 0) "There is a splitter."
+        If (hoSplitter <> 0) Begin
+            Send AssertIAreEqual clRed (Color(hoSplitter)) "The color."
+            Send Assert (pbSplitVertical(hoSplitter)) "Side by side, which is what happens unless another is chosen."
+            Send AssertIAreEqual 90 (piMinLocation(hoSplitter)) "30 dialog units."
+            Send AssertIAreEqual 75 (piMaxLocation(hoSplitter)) "25 dialog units."
+        End
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Page_Again_Replaces_The_Splitter
+        Send Page of (phoSpgContainer(Self)) 1
+        Send AssertIAreEqual 0 (piSpgSplittersGone(Self)) "The first time there is none to destroy."
+        Send Page of (phoSpgContainer(Self)) 1
+        Send AssertIAreEqual 1 (piSpgSplittersGone(Self)) "The old one is destroyed."
+        Send AssertSAreEqual "0,0 120x150 | 0,150 120x3 | 0,153 120x347" (SpgLayout(Self)) "The new one is where the old one was."
+    End_Procedure
+
+    // 0 takes the window away.
+    { Published = True }
+    Procedure Test_Page_Zero_Only_Passes_It_On
+        Send Page of (phoSpgContainer(Self)) 0
+        Send AssertIAreEqual 0 (piSpgPaged(phoSpgContainer(Self))) "The container itself is told."
+        Send AssertIAreEqual 0 (phoSplitter(phoSpgContainer(Self))) "No splitter is made."
+        Send AssertSAreEqual "7,9 10x20" (SpgText(phoSpgContainer(Self))) "The container stays as it was."
+    End_Procedure
+
+    // Pages the container, which must raise the error and leave the panels alone.
+    Procedure SpgPageWithSomethingMissing String sWhat
+        Handle hoErrors
+        Integer iOldErrors
+        String sErrors
+
+        Get Create (RefClass(cSpgTestErrors)) to hoErrors
+        Move Error_Object_Id to iOldErrors
+        Move hoErrors to Error_Object_Id
+        Send Page of (phoSpgContainer(Self)) 1
+        Move iOldErrors to Error_Object_Id
+        Move False to Err
+        Get psSpgErrors of hoErrors to sErrors
+        Send Destroy of hoErrors
+        Send AssertSAreEqual ("[" + String(DFERR_OPERATOR) + "]") sErrors (sWhat + ": one error, that something is missing.")
+        Send AssertSAreEqual "0,0 0x0" (SpgText(phoSpgFirst(Self))) (sWhat + ": the first panel gets no size.")
+        Send AssertSAreEqual "0,0 0x0" (SpgText(phoSpgLast(Self))) (sWhat + ": the last panel gets no size.")
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Page_Without_A_First_Panel_Is_An_Error
+        Set phoFirstPanel of (phoSpgContainer(Self)) to 0
+        Send SpgPageWithSomethingMissing "No first panel"
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Page_Without_A_Last_Panel_Is_An_Error
+        Set phoLastPanel of (phoSpgContainer(Self)) to 0
+        Send SpgPageWithSomethingMissing "No last panel"
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Page_Without_A_Splitter_Is_An_Error
+        Set pbSpgNoSplitter of (phoSpgContainer(Self)) to True
+        Send SpgPageWithSomethingMissing "No splitter"
+    End_Procedure
+
+End_Object

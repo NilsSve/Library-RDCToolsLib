@@ -1,0 +1,79 @@
+﻿// oRDCTimeSpan-Tests.pkg - RDCTimeSpan: a TimeSpan as a clock, "HH:MM:SS" with the days in front when there are any, and
+// the same with milliseconds.
+Use DFUnit\Fixturing\Fixture.pkg
+Use RDCTimeSpan.pkg
+
+Object oRDCTimeSpan_Tests is a cTestFixture
+    Set psTestFixtureName to "RDCTimeSpan - a time span as text"
+
+    // The span of that many days, hours, minutes, seconds and milliseconds.
+    Function TspSpan Integer iDays Integer iHours Integer iMinutes Integer iSeconds Integer iMilliseconds Returns TimeSpan
+        DateTime dtStart dtEnd
+
+        Move (DateSet(2026, 1, 1)) to dtStart
+        Move (DateAddDay(dtStart, iDays)) to dtEnd
+        Move (DateAddHour(dtEnd, iHours)) to dtEnd
+        Move (DateAddMinute(dtEnd, iMinutes)) to dtEnd
+        Move (DateAddSecond(dtEnd, iSeconds)) to dtEnd
+        Move (DateAddMillisecond(dtEnd, iMilliseconds)) to dtEnd
+        Function_Return (dtEnd - dtStart)
+    End_Function
+
+    // *** RDCTimeSpanToClock ***
+
+    { Published = True }
+    Procedure Test_RDCTimeSpanToClock_No_Time_At_All
+        TimeSpan tsTime
+        String sClock
+        Get RDCTimeSpanToClock tsTime to sClock
+        Send AssertSAreEqual "00:00:00" sClock "A span nothing was moved to."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_RDCTimeSpanToClock_One_Digit_Gets_A_Zero
+        TimeSpan tsTime
+        String sClock
+        Get TspSpan 0 1 2 3 0 to tsTime
+        Get RDCTimeSpanToClock tsTime to sClock
+        Send AssertSAreEqual "01:02:03" sClock "Two digits each."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_RDCTimeSpanToClock_Just_Under_A_Day
+        TimeSpan tsTime
+        String sClock
+        Get TspSpan 0 23 59 59 999 to tsTime
+        Get RDCTimeSpanToClock tsTime to sClock
+        Send AssertSAreEqual "23:59:59" sClock "No days in front, and the milliseconds are not rounded up."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_RDCTimeSpanToClock_With_Days
+        TimeSpan tsTime
+        String sClock
+        Get TspSpan 1 0 0 0 0 to tsTime
+        Get RDCTimeSpanToClock tsTime to sClock
+        Send AssertSAreEqual "1:00:00:00" sClock "Exactly a day."
+        Get TspSpan 12 10 20 30 0 to tsTime
+        Get RDCTimeSpanToClock tsTime to sClock
+        Send AssertSAreEqual "12:10:20:30" sClock "The days are not padded, or cut to one digit."
+    End_Procedure
+
+    // *** RDCTimeSpanToString ***
+
+    { Published = True }
+    Procedure Test_RDCTimeSpanToString_The_Milliseconds_Have_Three_Digits
+        TimeSpan tsTime
+        String sText
+        Get TspSpan 0 0 0 1 7 to tsTime
+        Get RDCTimeSpanToString tsTime to sText
+        Send AssertSAreEqual "00:00:01.007" sText "One digit."
+        Get TspSpan 0 0 0 1 45 to tsTime
+        Get RDCTimeSpanToString tsTime to sText
+        Send AssertSAreEqual "00:00:01.045" sText "Two digits."
+        Get TspSpan 2 3 4 5 678 to tsTime
+        Get RDCTimeSpanToString tsTime to sText
+        Send AssertSAreEqual "2:03:04:05.678" sText "Three digits, with days in front."
+    End_Procedure
+
+End_Object

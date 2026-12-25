@@ -11,5 +11,12 @@
     ],
     "studio": {
         "DefaultFormHeight": 12
+    },
+    "paths": {
+        "appSrc": [
+            "AppSrc",
+            "DFUnitTests",
+            "DFUnitTests/Stubs"
+        ]
     }
 }

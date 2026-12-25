@@ -76,6 +76,7 @@ Class cRDCReadDirDescriptionValidationTable is a DescriptionValidationTable
 
         Get psFilePath to sFilePath
         If (sFilePath = "") Begin
+            Send Seq_Release_Channel iChannel
             Procedure_Return
         End
 
@@ -125,12 +126,20 @@ Class cRDCReadDirDescriptionValidationTable is a DescriptionValidationTable
     End_Procedure
 
     Function Code_Value_Index String sCode Returns Integer
-        Integer iItems iCount iRetval
-        String sListCode sExtension
+        Integer iItems iCount iRetval iPos
+        String sListCode sExtension sCode2
 
         Move -1 to iRetval
         Get psExtension to sExtension
-        Move (Replace("*", sExtension, "")) to sExtension
+        Move (Replaces("*", sExtension, "")) to sExtension
+        // Two extensions, separated with a ';'? Then the file can have either of them.
+        Move (Pos(";", sExtension)) to iPos
+        If (iPos > 0 and iPos < Length(sExtension)) Begin
+            Move (sCode + Mid(sExtension, 100, (iPos + 1))) to sCode2
+        End
+        If (iPos > 0) Begin
+            Move (Left(sExtension, (iPos - 1))) to sExtension
+        End
         Move (sCode + sExtension) to sCode
         Get psExtension to sExtension
         Get Data_Item_Count to iItems
@@ -138,7 +147,7 @@ Class cRDCReadDirDescriptionValidationTable is a DescriptionValidationTable
 
         For iCount from 0 to iItems
             Get Data_Value iCount to sListCode
-            If (Lowercase(sCode) = Lowercase(sListCode)) Begin
+            If (Lowercase(sCode) = Lowercase(sListCode) or (sCode2 <> "" and Lowercase(sCode2) = Lowercase(sListCode))) Begin
                 Move iCount to iRetval
             End
         Loop

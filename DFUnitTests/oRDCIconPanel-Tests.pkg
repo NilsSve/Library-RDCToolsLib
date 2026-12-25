@@ -1,0 +1,147 @@
+﻿// oRDCIconPanel-Tests.pkg - cIconPanel_Mixin's DoSetTaskBarIcon: it makes the two icons from two bitmap files and
+// sends them to the window. The object is a plain one with the mixin, and its Windows_Message only notes what it is
+// sent, so no window is needed. The two bitmaps are written to the temp folder, and deleted again.
+Use DFUnit\Fixturing\Fixture.pkg
+Use Windows.pkg
+Use seq_chnl.pkg
+Use vWin32fh.pkg
+Use cRDCIconPanel.pkg
+
+Class cRDCIconPanelProbe is a cObject
+    Import_Class_Protocol cIconPanel_Mixin
+
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Send Define_cIconPanel_Mixin
+        Property Integer piMessages 0
+        Property Integer piOtherMessages 0
+        Property Handle phLargeSent 0
+        Property Handle phSmallSent 0
+    End_Procedure
+
+    Procedure Windows_Message Integer iMessage LongPtr wParam LongPtr lParam
+        Set piMessages to (piMessages(Self) + 1)
+        If (iMessage <> WM_SETICON) Begin
+            Set piOtherMessages to (piOtherMessages(Self) + 1)
+        End
+        Else If (wParam = ICON_LARGE) Begin
+            Set phLargeSent to lParam
+        End
+        Else Begin
+            Set phSmallSent to lParam
+        End
+    End_Procedure
+End_Class
+
+Object oRDCIconPanel_Tests is a cTestFixture
+    Set psTestFixtureName to "cRDCIconPanel - the taskbar icons"
+
+    Function TestBitmapFile Integer iSize Returns String
+        String sFolder
+
+        Get vGetTempPath to sFolder
+        Get vFolderFormat sFolder to sFolder
+        Function_Return (sFolder + "RDCIconPanelTest_" + String(iSize) + ".bmp")
+    End_Function
+
+    // iValue as iBytes bytes, the lowest first, at the end of the array.
+    Procedure AddBytes UChar[] ByRef aBytes Integer iValue Integer iBytes
+        Integer i
+
+        For i from 1 to iBytes
+            Move (Mod(iValue, 256)) to aBytes[SizeOfArray(aBytes)]
+            Move (iValue / 256) to iValue
+        Loop
+    End_Procedure
+
+    // A black square of iSize x iSize pixels as a 24-bit .bmp file.
+    Procedure MakeBitmap Integer iSize
+        UChar[] aBytes
+        Integer iCh iImageBytes i
+
+        Move (iSize * iSize * 3) to iImageBytes    // 16 and 32 pixels: every row is a multiple of four bytes
+        Send AddBytes (&aBytes) 19778 2            // "BM"
+        Send AddBytes (&aBytes) (54 + iImageBytes) 4
+        Send AddBytes (&aBytes) 0 4
+        Send AddBytes (&aBytes) 54 4               // where the pixels start
+        Send AddBytes (&aBytes) 40 4               // BITMAPINFOHEADER
+        Send AddBytes (&aBytes) iSize 4
+        Send AddBytes (&aBytes) iSize 4
+        Send AddBytes (&aBytes) 1 2
+        Send AddBytes (&aBytes) 24 2
+        Send AddBytes (&aBytes) 0 4
+        Send AddBytes (&aBytes) iImageBytes 4
+        For i from 1 to 4
+            Send AddBytes (&aBytes) 0 4
+        Loop
+        Move (ResizeArray(aBytes, 54 + iImageBytes, 0)) to aBytes
+        Get Seq_New_Channel to iCh
+        Direct_Output channel iCh ("binary:" + TestBitmapFile(Self, iSize))
+        Write channel iCh aBytes
+        Close_Output channel iCh
+        Send Seq_Release_Channel iCh
+    End_Procedure
+
+    Procedure Setup
+        Send MakeBitmap 32
+        Send MakeBitmap 16
+    End_Procedure
+
+    Procedure TearDown
+        EraseFile (TestBitmapFile(Self, 32))
+        EraseFile (TestBitmapFile(Self, 16))
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_DoSetTaskBarIcon_Sends_Both_Icons
+        Handle hoSubject hLargeIcon hSmallIcon hLargeSent hSmallSent hLargeIL hSmallIL
+        Integer iMessages iOther
+
+        Get Create (RefClass(cRDCIconPanelProbe)) to hoSubject
+        Set LargeTaskBarIcon of hoSubject to (TestBitmapFile(Self, 32))
+        Set SmallTaskBarIcon of hoSubject to (TestBitmapFile(Self, 16))
+        Send DoSetTaskBarIcon of hoSubject
+        Get piMessages of hoSubject to iMessages
+        Get piOtherMessages of hoSubject to iOther
+        Get hpLargeIcon of hoSubject to hLargeIcon
+        Get hpSmallIcon of hoSubject to hSmallIcon
+        Get hpLargeIL of hoSubject to hLargeIL
+        Get hpSmallIL of hoSubject to hSmallIL
+        Get phLargeSent of hoSubject to hLargeSent
+        Get phSmallSent of hoSubject to hSmallSent
+        Send DoDestroyIconResources of hoSubject
+        Send Destroy of hoSubject
+        Send AssertIAreEqual 2 iMessages "One message for each icon."
+        Send AssertIAreEqual 0 iOther "Both are WM_SETICON."
+        Send Assert (hLargeIL <> 0) "The large image list is kept, to be released later."
+        Send Assert (hSmallIL <> 0) "The small image list is kept, to be released later."
+        Send Assert (hLargeIcon <> 0) "The large icon is made."
+        Send Assert (hSmallIcon <> 0) "The small icon is made."
+        Send Assert (hLargeSent = hLargeIcon) "ICON_LARGE is the large icon."
+        Send Assert (hSmallSent = hSmallIcon) "ICON_SMALL is the small icon."
+    End_Procedure
+
+    // The small file is not there: only the large icon is set.
+    { Published = True }
+    Procedure Test_DoSetTaskBarIcon_Skips_A_File_That_Is_Not_There
+        Handle hoSubject hLargeIcon hSmallIcon hSmallIL
+        Integer iMessages
+
+        EraseFile (TestBitmapFile(Self, 16))
+        Get Create (RefClass(cRDCIconPanelProbe)) to hoSubject
+        Set LargeTaskBarIcon of hoSubject to (TestBitmapFile(Self, 32))
+        Set SmallTaskBarIcon of hoSubject to (TestBitmapFile(Self, 16))
+        Send DoSetTaskBarIcon of hoSubject
+        Get piMessages of hoSubject to iMessages
+        Get hpLargeIcon of hoSubject to hLargeIcon
+        Get hpSmallIcon of hoSubject to hSmallIcon
+        Get hpSmallIL of hoSubject to hSmallIL
+        Send DoDestroyIconResources of hoSubject
+        Send Destroy of hoSubject
+        Send AssertIAreEqual 1 iMessages "One message, for the large icon."
+        Send Assert (hLargeIcon <> 0) "The large icon is made."
+        Send Assert (hSmallIcon = 0) "No small icon."
+        Send Assert (hSmallIL = 0) "No small image list."
+    End_Procedure
+
+End_Object

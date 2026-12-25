@@ -7,7 +7,6 @@
 
 Use Windows.pkg
 Use LanguageText.pkg
-Use RDCStatusPanel.pkg
 
 // English
 #IFSame Language$Current = Language$English

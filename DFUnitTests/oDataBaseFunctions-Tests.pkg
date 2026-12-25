@@ -1,0 +1,720 @@
+﻿// oDataBaseFunctions-Tests.pkg - cDatabaseFunctions: FindFile searches the DataFlex path, and four functions go
+// through the tables of the filelist.
+//
+// The class comes from cDataBaseFunctionsClass.pkg: cDataBaseFunctions.pkg would add its status panel and its object
+// oDatabaseFunctions to the test program.
+//
+// Nothing here touches the workspace's filelist or data. SetupOneTime makes a folder of the test's own under TEMP and copies
+// the filelist into it; the program then uses the copy, and only once it says so itself is the copy changed. In it are:
+//     10 UTShop       table UTSHOP, the master
+//     11 UTShopAlias  table UTSHOP again, the alias
+//     12 UTItem       table UTITEM, neither
+//    253 CodeType, 254 CodeMast - tables of the test's own, as OpenCheckCodeFiles opens them
+// The path and the current folder are put back after each test, the filelist after the last one; the folder goes then.
+Use DFUnit\Fixturing\Fixture.pkg
+Use DFAllEnt.pkg
+Use vWin32fh.pkg
+Use cRDCAsyncProcess.pkg        // RDCRunProgramBounded - cmd.exe makes and removes the folders
+Use cDataBaseFunctionsClass.pkg
+
+// A file held open with no sharing: DataFlex cannot open the table then, as when the Studio has it.
+External_Function DbFnCreateFile "CreateFileW" Kernel32.dll Pointer lpFileName DWord dwAccess DWord dwShare Pointer lpSecurity DWord dwCreation DWord dwFlags Handle hTemplate Returns Handle
+External_Function DbFnCloseHandle "CloseHandle" Kernel32.dll Handle hObject Returns Integer
+
+// Stands in for the main window, which owns every message box. Its window handle is none, so Windows refuses to show
+// the box and Message_Box answers 0 at once: not Yes, as far as the caller can tell. Nothing comes on the screen.
+Class cDbFnNoWindow is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Integer piAsked 0
+    End_Procedure
+
+    // Asked when it becomes the main window.
+    Function Window_Handle Returns Handle
+        Function_Return 0
+    End_Function
+
+    Function Container_Handle Returns Handle
+        Set piAsked to (piAsked(Self) + 1)
+        Function_Return 1
+    End_Function
+End_Class
+
+// The status panel: only what it is told.
+Class cDbFnPanel is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property String psTold ""
+    End_Procedure
+
+    Procedure Stop_StatusPanel
+        Set psTold to (psTold(Self) + "[stop]")
+    End_Procedure
+
+    Procedure Start_StatusPanel
+        Set psTold to (psTold(Self) + "[start]")
+    End_Procedure
+End_Class
+
+// The error object of a program: an ignored error is passed over and Err stays True. (DFUnit's own sets it to False.)
+Class cDbFnErrors is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Integer piIgnored 0
+        Property String psReported ""
+    End_Procedure
+
+    Procedure Ignore_Error Integer iError
+        Set piIgnored to iError
+    End_Procedure
+
+    Procedure Trap_Error Integer iError
+        If (piIgnored(Self) = iError) Begin
+            Set piIgnored to 0
+        End
+    End_Procedure
+
+    Procedure Error_Report Integer iErrNum Integer iErrLine String sErrText
+        If (piIgnored(Self) <> iErrNum) Begin
+            Set psReported to (psReported(Self) + "[" + String(iErrNum) + "]")
+        End
+    End_Procedure
+End_Class
+
+Object oDataBaseFunctions_Tests is a cTestFixture
+    Set psTestFixtureName to "cDatabaseFunctions - finding files, master and alias tables"
+
+    Property String psDbFnFolder ""
+    Property String psDbFnOldFilelist ""
+    Property String psDbFnOldPath ""
+    Property String psDbFnOldDirectory ""
+    Property Handle phoDbFnOldGlobal 0
+    Property Handle phoDbFnSubject 0
+    Property Boolean pbDbFnReady False
+
+    // Makes an empty embedded table with one column in the test's folder.
+    Procedure DbFnMakeTable String sName
+        Handle hTable
+        Integer iColumn
+
+        Move 0 to hTable
+        Move 0 to iColumn
+        Structure_Start hTable "DATAFLEX"
+        Set_Attribute DF_FILE_PHYSICAL_NAME of hTable to (psDbFnFolder(Self) + "\" + sName)
+        Create_Field hTable at iColumn
+        Set_Attribute DF_FIELD_NAME of hTable iColumn to "NAME"
+        Set_Attribute DF_FIELD_TYPE of hTable iColumn to DF_ASCII
+        Set_Attribute DF_FIELD_LENGTH of hTable iColumn to 30
+        Structure_End hTable DF_STRUCTEND_OPT_NONE "."
+    End_Procedure
+
+    // Puts a table in the copy of the filelist.
+    Procedure DbFnListTable Handle hTable String sRoot String sLogical
+        Set_Attribute DF_FILE_ROOT_NAME of hTable to sRoot
+        Set_Attribute DF_FILE_LOGICAL_NAME of hTable to sLogical
+        Set_Attribute DF_FILE_DISPLAY_NAME of hTable to sLogical
+    End_Procedure
+
+    Procedure DbFnCloseTables
+        Integer[] aiTables
+        Integer iItem
+        Handle hTable
+        Boolean bOpen
+
+        Move 10 to aiTables[0]
+        Move 11 to aiTables[1]
+        Move 12 to aiTables[2]
+        Move 13 to aiTables[3]
+        Move 253 to aiTables[4]
+        Move 254 to aiTables[5]
+        For iItem from 0 to 5
+            Move aiTables[iItem] to hTable
+            Get_Attribute DF_FILE_OPENED of hTable to bOpen
+            If (bOpen) Begin
+                Close hTable
+            End
+        Loop
+    End_Procedure
+
+    Function DbFnIsOpen Handle hTable Returns Boolean
+        Boolean bOpen
+        Get_Attribute DF_FILE_OPENED of hTable to bOpen
+        Function_Return bOpen
+    End_Function
+
+    // The table's DF_FILE_ALIAS, or -1 when it is not open.
+    Function DbFnAliasOf Handle hTable Returns Integer
+        Integer iAlias
+        If (DbFnIsOpen(Self, hTable) = False) Begin
+            Function_Return -1
+        End
+        Get_Attribute DF_FILE_ALIAS of hTable to iAlias
+        Function_Return iAlias
+    End_Function
+
+    // Once for all the tests: the folder, the copy of the filelist, and the tables.
+    Procedure SetupOneTime
+        String sTemp sFolder sOld sNow
+        Integer iVoid
+        Handle hTable hNext
+
+        Set pbDbFnReady to False
+        Get_Attribute DF_FILELIST_NAME to sOld
+        Set psDbFnOldFilelist to sOld
+        Get_Attribute DF_OPEN_PATH to sNow
+        Set psDbFnOldPath to sNow
+        Get_Current_Directory to sNow
+        Set psDbFnOldDirectory to sNow
+
+        Get_Environment "TEMP" to sTemp
+        Get vFolderFormat sTemp to sTemp
+        Move (sTemp + "RDCDatabaseFunctionsTest") to sFolder
+        Set psDbFnFolder to sFolder
+        // Three folders for FindFile: both.txt is in two and three, last.txt in three only.
+        Move (RDCRunProgramBounded("cmd.exe", ('/c mkdir "' + sFolder + '\one" "' + sFolder + '\two" "' + sFolder + '\three"' + ;
+            ' & echo 2> "' + sFolder + '\two\both.txt" & echo 3> "' + sFolder + '\three\both.txt" & echo 3> "' + sFolder + '\three\last.txt"' + ;
+            ' & copy /y "' + sOld + '" "' + sFolder + '\filelist.cfg"'), ".", 30)) to iVoid
+
+        If (vFilePathExists(sFolder + "\filelist.cfg") = False) Begin
+            Procedure_Return
+        End
+        Set_Attribute DF_FILELIST_NAME to (sFolder + "\filelist.cfg")
+        Get_Attribute DF_FILELIST_NAME to sNow
+        // Not a word to the filelist unless it is the copy.
+        If (Lowercase(sNow) <> Lowercase(sFolder + "\filelist.cfg")) Begin
+            Procedure_Return
+        End
+
+        // Empty the copy: only the test's own tables are to be opened.
+        Move 0 to hTable
+        Repeat
+            Get_Attribute DF_FILE_NEXT_USED of hTable to hNext
+            If (hNext <> 0) Begin
+                Set_Attribute DF_FILE_ROOT_NAME of hNext to ""
+                Set_Attribute DF_FILE_LOGICAL_NAME of hNext to ""
+                Set_Attribute DF_FILE_DISPLAY_NAME of hNext to ""
+            End
+            Move hNext to hTable
+        Until (hTable = 0)
+
+        Send DbFnMakeTable "UTSHOP"
+        Send DbFnMakeTable "UTITEM"
+        Send DbFnMakeTable "CODETYPE"
+        Send DbFnMakeTable "CODEMAST"
+        Send DbFnListTable 10 "UTSHOP" "UTShop"
+        Send DbFnListTable 11 "UTSHOP" "UTShopAlias"
+        Send DbFnListTable 12 "UTITEM" "UTItem"
+        Send DbFnListTable 253 "CODETYPE" "CodeType"
+        Send DbFnListTable 254 "CODEMAST" "CodeMast"
+        Set pbDbFnReady to (vFilePathExists(sFolder + "\CODETYPE.DAT") and vFilePathExists(sFolder + "\CODEMAST.DAT"))
+    End_Procedure
+
+    // For each test: the class creates its object, and the test's folder comes first in the path.
+    Procedure Setup
+        Handle hoSubject
+
+        Set phoDbFnOldGlobal to ghoDatabaseFunctions
+        Get Create (RefClass(cDatabaseFunctions)) to hoSubject
+        Set phoDbFnSubject to hoSubject
+        Set_Attribute DF_OPEN_PATH to (psDbFnFolder(Self) + ";" + psDbFnOldPath(Self))
+    End_Procedure
+
+    Procedure TearDown
+        Send DbFnCloseTables
+        Set_Attribute DF_OPEN_PATH to (psDbFnOldPath(Self))
+        Set_Directory (psDbFnOldDirectory(Self))
+        If (phoDbFnSubject(Self) <> 0) Begin
+            Send Destroy of (phoDbFnSubject(Self))
+            Set phoDbFnSubject to 0
+        End
+        Move (phoDbFnOldGlobal(Self)) to ghoDatabaseFunctions
+    End_Procedure
+
+    Procedure TearDownOneTime
+        String sFolder
+        Integer iVoid
+
+        Set_Attribute DF_FILELIST_NAME to (psDbFnOldFilelist(Self))
+        Get psDbFnFolder to sFolder
+        If (Mid(sFolder, 1, 2) = ":" and Right(sFolder, 25) = "\RDCDatabaseFunctionsTest") Begin
+            Move (RDCRunProgramBounded("cmd.exe", ('/c rmdir /s /q "' + sFolder + '"'), ".", 30)) to iVoid
+        End
+    End_Procedure
+
+    // False, with a failed assert, when Setup could not make the tables and the copy of the filelist: the tests must
+    // not go on with the workspace's own, and OpenCheckCodeFiles would show a message box.
+    Function DbFnCanUseTables Returns Boolean
+        If (pbDbFnReady(Self) = False) Begin
+            Send Assert False "Setup could not make the test's own filelist and tables, so the method was not tried."
+        End
+        Function_Return (pbDbFnReady(Self))
+    End_Function
+
+    // FindFile with sPath as the path, %1 in it standing for the test's folder.
+    Function DbFnFind String sPath String sFile Returns String
+        String sFound
+        Set_Attribute DF_OPEN_PATH to (Replaces("%1", sPath, psDbFnFolder(Self)))
+        Get FindFile of (phoDbFnSubject(Self)) sFile to sFound
+        Set_Attribute DF_OPEN_PATH to (psDbFnOldPath(Self))
+        Function_Return sFound
+    End_Function
+
+    // The same, for the tests of which file is found: a doubled backslash in the name does not matter to them. It has
+    // a test of its own, Test_FindFile_One_Backslash_Before_The_Name.
+    Function DbFnFindAnySpelling String sPath String sFile Returns String
+        String sFound
+        Get DbFnFind sPath sFile to sFound
+        Function_Return (Replaces("\\", sFound, "\"))
+    End_Function
+
+    // *** FindFile ***
+
+    { Published = True }
+    Procedure Test_FindFile_One_Backslash_Before_The_Name
+        String sResult
+        Get DbFnFind "%1\three" "last.txt" to sResult
+        Send AssertSAreEqual (psDbFnFolder(Self) + "\three\last.txt") sResult "One backslash between the folder and the name."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FindFile_Takes_The_First_Folder_That_Has_It
+        String sResult
+        Get DbFnFindAnySpelling "%1\one;%1\two;%1\three" "both.txt" to sResult
+        Send AssertSAreEqual (psDbFnFolder(Self) + "\two\both.txt") sResult "In two and in three: the path has two first."
+        Get DbFnFindAnySpelling "%1\one;%1\three;%1\two" "both.txt" to sResult
+        Send AssertSAreEqual (psDbFnFolder(Self) + "\three\both.txt") sResult "The path has three first."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FindFile_Looks_In_The_Last_Folder
+        String sResult
+        Get DbFnFindAnySpelling "%1\one;%1\two;%1\three" "last.txt" to sResult
+        Send AssertSAreEqual (psDbFnFolder(Self) + "\three\last.txt") sResult "No separator follows the last folder."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FindFile_A_Path_Of_One_Folder
+        String sResult
+        Get DbFnFindAnySpelling "%1\three" "last.txt" to sResult
+        Send AssertSAreEqual (psDbFnFolder(Self) + "\three\last.txt") sResult "A path without any separator."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FindFile_Skips_Empty_Folders_In_The_Path
+        String sResult
+        Get DbFnFindAnySpelling ";;%1\two;" "both.txt" to sResult
+        Send AssertSAreEqual (psDbFnFolder(Self) + "\two\both.txt") sResult "Separators with nothing between them, and one at the end."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FindFile_Not_In_The_Path
+        String sResult
+        Get DbFnFindAnySpelling "%1\one;%1\two" "last.txt" to sResult
+        Send AssertSAreEqual "" sResult "The file is in three, which is not in the path."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FindFile_Gives_A_Name_With_A_Folder_Back_As_It_Is
+        String sResult
+        Get DbFnFindAnySpelling "%1\two" "three\both.txt" to sResult
+        Send AssertSAreEqual "three\both.txt" sResult "A name with a folder in it is not searched for."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FindFile_Without_A_Path_Looks_In_The_Current_Folder
+        String sFound sMissing
+        Set_Directory (psDbFnFolder(Self) + "\three")
+        Get DbFnFindAnySpelling "" "last.txt" to sFound
+        Get DbFnFindAnySpelling "" "nowhere.txt" to sMissing
+        Set_Directory (psDbFnOldDirectory(Self))
+        Send AssertSAreEqual ".\last.txt" sFound "In the current folder."
+        Send AssertSAreEqual "" sMissing "Not in the current folder."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FindFile_A_Folder_With_A_Backslash_At_The_End
+        String sFirst sLast
+        Get DbFnFind "%1\two\;%1\one" "both.txt" to sFirst
+        Get DbFnFind "%1\one;%1\three\" "last.txt" to sLast
+        Send AssertSAreEqual (psDbFnFolder(Self) + "\two\both.txt") sFirst "Not a second backslash, in a folder with others after it."
+        Send AssertSAreEqual (psDbFnFolder(Self) + "\three\last.txt") sLast "Nor in the last folder."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FindFile_Goes_On_After_A_Folder_That_Is_Not_There
+        String sResult
+        Get DbFnFindAnySpelling "%1\nowhere;%1\two" "both.txt" to sResult
+        Send AssertSAreEqual (psDbFnFolder(Self) + "\two\both.txt") sResult "The second folder of the path has it."
+    End_Procedure
+
+    // *** OpenCheckCodeFiles ***
+
+    { Published = True }
+    Procedure Test_OpenCheckCodeFiles_Goes_On_When_Both_Open
+        Boolean bResult bErrAfter
+        Integer iLastErrAfter
+
+        If (DbFnCanUseTables(Self) = False) Begin
+            Procedure_Return
+        End
+        Move True to Err
+        Move 4711 to LastErr
+        Get OpenCheckCodeFiles of (phoDbFnSubject(Self)) to bResult
+        Move Err to bErrAfter
+        Move LastErr to iLastErrAfter
+        Move False to Err
+        Move 0 to LastErr
+        Send Assert (bResult = True) "Both tables could be opened exclusively."
+        Send Assert (bErrAfter = True) "An error from before the call is still there."
+        Send AssertIAreEqual 4711 iLastErrAfter "And so is its number."
+        Send AssertFalse (DbFnIsOpen(Self, 254)) "CodeMast is closed again."
+        Send AssertFalse (DbFnIsOpen(Self, 253)) "CodeType is closed again."
+    End_Procedure
+
+    // CodeMast is open here, and stays so: nothing is opened or closed when the code tables are not to be reindexed.
+    { Published = True }
+    Procedure Test_OpenCheckCodeFiles_Leaves_The_Tables_When_Not_Wanted
+        Boolean bResult
+
+        If (DbFnCanUseTables(Self) = False) Begin
+            Procedure_Return
+        End
+        Open 254
+        Set pbReindexCodeFiles of (phoDbFnSubject(Self)) to False
+        Get OpenCheckCodeFiles of (phoDbFnSubject(Self)) to bResult
+        Send Assert (bResult = True) "The process goes on."
+        Send Assert (DbFnIsOpen(Self, 254)) "CodeMast is left open."
+    End_Procedure
+
+    // OpenCheckCodeFiles while another program has CodeMast or CodeType. It asks whether to try again, and no user is
+    // there: see cDbFnNoWindow. The ways after a Yes - the second try, the message when that fails too, the panel that
+    // comes back - therefore have no test. Gives how often it asked, what the panel was told, and the errors reported.
+    Function DbFnOpenHeld String sTable Boolean bPanel Boolean ByRef bResult Returns String
+        Handle hoWindow hoPanel hoErrors hoOldPanel hoOldWindow hFile
+        Integer iOldErrors iLastErr iIgnored iVoid iAsked
+        String sTold sReported
+        Boolean bErr
+        WString wFile
+
+        Move True to bResult
+        Get Create (RefClass(cDbFnNoWindow)) to hoWindow
+        Get Main_Window of Desktop to hoOldWindow
+        If (hoOldWindow <= Desktop) Begin
+            Move Desktop to hoOldWindow      // none: the desktop itself says the same, and 0 cannot be set
+        End
+        Set Main_Window of Desktop to hoWindow
+        If (gOwnerWindowHandle(Focus(Desktop)) <> 1) Begin
+            Set Main_Window of Desktop to hoOldWindow
+            Send Destroy of hoWindow
+            Function_Return "not tried"
+        End
+        Set piAsked of hoWindow to 0
+
+        Move (psDbFnFolder(Self) + "\" + sTable + ".DAT") to wFile
+        Move (DbFnCreateFile(AddressOf(wFile), |CI$80000000, 0, 0, 3, 0, 0)) to hFile
+        Get Create (RefClass(cDbFnPanel)) to hoPanel
+        Get Create (RefClass(cDbFnErrors)) to hoErrors
+        Move ghoStatusPanel to hoOldPanel
+        Move 0 to ghoStatusPanel
+        If (bPanel) Begin
+            Move hoPanel to ghoStatusPanel
+        End
+        Move Error_Object_Id to iOldErrors
+        Move hoErrors to Error_Object_Id
+        Move False to Err
+        Move 4711 to LastErr
+        Get OpenCheckCodeFiles of (phoDbFnSubject(Self)) to bResult
+        Move Err to bErr
+        Move LastErr to iLastErr
+        Move False to Err
+        Move 0 to LastErr
+        Move iOldErrors to Error_Object_Id
+        Move hoOldPanel to ghoStatusPanel
+        Set Main_Window of Desktop to hoOldWindow
+        Move (DbFnCloseHandle(hFile)) to iVoid
+
+        Get piAsked of hoWindow to iAsked
+        Get psTold of hoPanel to sTold
+        Get psReported of hoErrors to sReported
+        Get piIgnored of hoErrors to iIgnored
+        Send Destroy of hoWindow
+        Send Destroy of hoPanel
+        Send Destroy of hoErrors
+
+        Send AssertFalse bErr "Err is as it was before the call."
+        Send AssertIAreEqual 4711 iLastErr "And so is LastErr."
+        Send AssertIAreEqual 0 iIgnored "The error of a table in use is trapped again."
+        Send AssertFalse (DbFnIsOpen(Self, 254)) "CodeMast is closed."
+        Send AssertFalse (DbFnIsOpen(Self, 253)) "CodeType is closed."
+        Function_Return ("asked" * String(iAsked) + sTold + sReported)
+    End_Function
+
+    Procedure DbFnCheckHeld String sTable Boolean bPanel String sExpected String sWhy
+        String sDone
+        Boolean bResult
+
+        If (DbFnCanUseTables(Self) = False) Begin
+            Procedure_Return
+        End
+        Get DbFnOpenHeld sTable bPanel (&bResult) to sDone
+        If (sDone = "not tried") Begin
+            // With the window of the test program open, that window would own the message box, and it would be shown.
+            Send Skip "Runs only without a window (-c): the question would come on the screen."
+            Procedure_Return
+        End
+        Send AssertSAreEqual sExpected sDone sWhy
+        Send AssertFalse bResult "The process must not go on."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_OpenCheckCodeFiles_CodeMast_In_Use_Without_A_Yes
+        Send DbFnCheckHeld "CODEMAST" False "asked 1" "Asked once, and no error is reported."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_OpenCheckCodeFiles_CodeType_In_Use_Without_A_Yes
+        Send DbFnCheckHeld "CODETYPE" False "asked 1" "CodeMast can be opened, CodeType cannot: asked once all the same."
+    End_Procedure
+
+    // The panel would lie over the question; it does not come back when the process stops.
+    { Published = True }
+    Procedure Test_OpenCheckCodeFiles_Takes_The_Status_Panel_Away
+        Send DbFnCheckHeld "CODEMAST" True "asked 1[stop]" "Stopped, and not started again."
+    End_Procedure
+
+    // *** AllMasterAndAliasFiles ***
+
+    { Published = True }
+    Procedure Test_AllMasterAndAliasFiles_Finds_The_Marked_Tables
+        Integer[] aiMaster aiAlias aiExpectedMaster aiExpectedAlias
+
+        If (DbFnCanUseTables(Self) = False) Begin
+            Procedure_Return
+        End
+        Open 10
+        Set_Attribute DF_FILE_ALIAS of 10 to DF_FILE_IS_MASTER
+        Open 11
+        Set_Attribute DF_FILE_ALIAS of 11 to DF_FILE_IS_ALIAS
+        Get AllMasterAndAliasFiles of (phoDbFnSubject(Self)) (&aiMaster) to aiAlias
+        Move 10 to aiExpectedMaster[0]
+        Move 11 to aiExpectedAlias[0]
+        Send AssertIntArrAreEqual aiExpectedMaster aiMaster "The master tables."
+        Send AssertIntArrAreEqual aiExpectedAlias aiAlias "The alias tables."
+        Send Assert (DbFnIsOpen(Self, 12)) "A table that is neither was opened too."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_AllMasterAndAliasFiles_None_Marked
+        Integer[] aiMaster aiAlias
+
+        If (DbFnCanUseTables(Self) = False) Begin
+            Procedure_Return
+        End
+        Get AllMasterAndAliasFiles of (phoDbFnSubject(Self)) (&aiMaster) to aiAlias
+        Send AssertIAreEqual 0 (SizeOfArray(aiMaster)) "No master tables."
+        Send AssertIAreEqual 0 (SizeOfArray(aiAlias)) "No alias tables."
+    End_Procedure
+
+    // Takes the test's own tables out of the copy of the filelist, or puts them back.
+    Procedure DbFnListAll Boolean bListed
+        Send DbFnListTable 10 (If(bListed, "UTSHOP", "")) (If(bListed, "UTShop", ""))
+        Send DbFnListTable 11 (If(bListed, "UTSHOP", "")) (If(bListed, "UTShopAlias", ""))
+        Send DbFnListTable 12 (If(bListed, "UTITEM", "")) (If(bListed, "UTItem", ""))
+        Send DbFnListTable 253 (If(bListed, "CODETYPE", "")) (If(bListed, "CodeType", ""))
+        Send DbFnListTable 254 (If(bListed, "CODEMAST", "")) (If(bListed, "CodeMast", ""))
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_AllMasterAndAliasFiles_An_Empty_Filelist
+        Integer[] aiMaster aiAlias
+
+        If (DbFnCanUseTables(Self) = False) Begin
+            Procedure_Return
+        End
+        Send DbFnListAll False
+        Get AllMasterAndAliasFiles of (phoDbFnSubject(Self)) (&aiMaster) to aiAlias
+        Send DbFnListAll True
+        Send AssertIAreEqual 0 (SizeOfArray(aiMaster)) "No master tables."
+        Send AssertIAreEqual 0 (SizeOfArray(aiAlias)) "No alias tables."
+        Send AssertFalse (DbFnIsOpen(Self, 12)) "Nothing was opened."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_AllMasterAndAliasFiles_More_Than_One_Of_Each
+        Integer[] aiMaster aiAlias aiExpectedMaster aiExpectedAlias
+
+        If (DbFnCanUseTables(Self) = False) Begin
+            Procedure_Return
+        End
+        Open 10
+        Set_Attribute DF_FILE_ALIAS of 10 to DF_FILE_IS_MASTER
+        Open 11
+        Set_Attribute DF_FILE_ALIAS of 11 to DF_FILE_IS_ALIAS
+        Open 12
+        Set_Attribute DF_FILE_ALIAS of 12 to DF_FILE_IS_MASTER
+        Open 253
+        Set_Attribute DF_FILE_ALIAS of 253 to DF_FILE_IS_ALIAS
+        Get AllMasterAndAliasFiles of (phoDbFnSubject(Self)) (&aiMaster) to aiAlias
+        Move 10 to aiExpectedMaster[0]
+        Move 12 to aiExpectedMaster[1]
+        Move 11 to aiExpectedAlias[0]
+        Move 253 to aiExpectedAlias[1]
+        Send AssertIntArrAreEqual aiExpectedMaster aiMaster "The masters, in the order of the filelist."
+        Send AssertIntArrAreEqual aiExpectedAlias aiAlias "The aliases, in the order of the filelist."
+    End_Procedure
+
+    // 9 is in the filelist, and there is no such table: the error is reported, and the search goes on after it.
+    { Published = True }
+    Procedure Test_AllMasterAndAliasFiles_Goes_On_After_A_Missing_Table
+        Integer[] aiMaster aiAlias aiExpectedMaster
+
+        If (DbFnCanUseTables(Self) = False) Begin
+            Procedure_Return
+        End
+        Open 10
+        Set_Attribute DF_FILE_ALIAS of 10 to DF_FILE_IS_MASTER
+        Send DbFnListTable 9 "UTGONE" "UTGone"
+        Send ExpectError DFERR_CANT_OPEN_DATA_FILE
+        Get AllMasterAndAliasFiles of (phoDbFnSubject(Self)) (&aiMaster) to aiAlias
+        Send UnExpectError DFERR_CANT_OPEN_DATA_FILE
+        Send DbFnListTable 9 "" ""
+        Move 10 to aiExpectedMaster[0]
+        Send AssertIntArrAreEqual aiExpectedMaster aiMaster "The missing table is in no list, the master after it is."
+        Send AssertIAreEqual 0 (SizeOfArray(aiAlias)) "No alias tables."
+        Send Assert (DbFnIsOpen(Self, 254)) "The last table in the filelist was reached."
+    End_Procedure
+
+    // *** DoOpenAllFiles ***
+
+    { Published = True }
+    Procedure Test_DoOpenAllFiles_An_Empty_Filelist
+        Integer[] aiMaster aiAlias
+
+        If (DbFnCanUseTables(Self) = False) Begin
+            Procedure_Return
+        End
+        Move 10 to aiMaster[0]
+        Send DbFnListAll False
+        Send DoOpenAllFiles of (phoDbFnSubject(Self)) aiMaster aiAlias
+        Send DbFnListAll True
+        Send AssertFalse (DbFnIsOpen(Self, 10)) "A master that is not in the filelist is not opened."
+        Send AssertFalse (DbFnIsOpen(Self, 254)) "Nothing else is either."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_DoOpenAllFiles_A_Table_In_Both_Lists_Is_A_Master
+        Integer[] aiMaster aiAlias
+        Integer iItem
+
+        If (DbFnCanUseTables(Self) = False) Begin
+            Procedure_Return
+        End
+        Move 10 to aiMaster[0]
+        Move 12 to aiMaster[1]
+        Move 12 to aiAlias[0]
+        Send DoOpenAllFiles of (phoDbFnSubject(Self)) aiMaster aiAlias
+        Get DbFnAliasOf 12 to iItem
+        Send AssertIAreEqual DF_FILE_IS_MASTER iItem "The masters come first (-1: not open)."
+    End_Procedure
+
+    // As ReindexAll does it: what AllMasterAndAliasFiles found is there again after everything was closed.
+    { Published = True }
+    Procedure Test_DoOpenAllFiles_Puts_Back_What_Was_Found
+        Integer[] aiMaster aiAlias
+        Integer iShop iAlias
+
+        If (DbFnCanUseTables(Self) = False) Begin
+            Procedure_Return
+        End
+        Open 10
+        Set_Attribute DF_FILE_ALIAS of 10 to DF_FILE_IS_MASTER
+        Open 11
+        Set_Attribute DF_FILE_ALIAS of 11 to DF_FILE_IS_ALIAS
+        Get AllMasterAndAliasFiles of (phoDbFnSubject(Self)) (&aiMaster) to aiAlias
+        Send DbFnCloseTables
+        Send DoOpenAllFiles of (phoDbFnSubject(Self)) aiMaster aiAlias
+        Get DbFnAliasOf 10 to iShop
+        Get DbFnAliasOf 11 to iAlias
+        Send AssertIAreEqual DF_FILE_IS_MASTER iShop "The master (-1: not open)."
+        Send AssertIAreEqual DF_FILE_IS_ALIAS iAlias "The alias (-1: not open)."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_DoOpenAllFiles_Opens_And_Marks_The_Tables
+        Integer[] aiMaster aiAlias
+        Integer iShop iAlias iItem
+
+        If (DbFnCanUseTables(Self) = False) Begin
+            Procedure_Return
+        End
+        Move 10 to aiMaster[0]
+        Move 11 to aiAlias[0]
+        Send DoOpenAllFiles of (phoDbFnSubject(Self)) aiMaster aiAlias
+        Get DbFnAliasOf 10 to iShop
+        Get DbFnAliasOf 11 to iAlias
+        Get DbFnAliasOf 12 to iItem
+        Send AssertIAreEqual DF_FILE_IS_MASTER iShop "The master is open and marked (-1: not open)."
+        Send AssertIAreEqual DF_FILE_IS_ALIAS iAlias "The alias is open and marked (-1: not open)."
+        Send AssertIAreEqual DF_FILE_ALIAS_DEFAULT iItem "The other table is open and not marked (-1: not open)."
+    End_Procedure
+
+    // 13 is in the filelist, and there is no such table: the error is reported, and the tables after it are opened.
+    { Published = True }
+    Procedure Test_DoOpenAllFiles_Goes_On_After_A_Missing_Table
+        Integer[] aiMaster aiAlias
+
+        If (DbFnCanUseTables(Self) = False) Begin
+            Procedure_Return
+        End
+        Send DbFnListTable 13 "UTGONE" "UTGone"
+        Send ExpectError DFERR_CANT_OPEN_DATA_FILE
+        Send DoOpenAllFiles of (phoDbFnSubject(Self)) aiMaster aiAlias
+        Send UnExpectError DFERR_CANT_OPEN_DATA_FILE
+        Send DbFnListTable 13 "" ""
+        Send AssertFalse (DbFnIsOpen(Self, 13)) "The missing table is not open."
+        Send Assert (DbFnIsOpen(Self, 12)) "The table before it is."
+        Send Assert (DbFnIsOpen(Self, 254)) "And so is the last one in the filelist."
+    End_Procedure
+
+    // *** IsFileMasterAlias - with masters 10 and 12, aliases 21, 11 and 12 ***
+
+    Procedure DbFnCheckKind Handle hTable Integer iExpected String sWhy
+        Integer[] aiMaster aiAlias
+        Integer iResult
+
+        Move 10 to aiMaster[0]
+        Move 12 to aiMaster[1]
+        Move 21 to aiAlias[0]
+        Move 11 to aiAlias[1]
+        Move 12 to aiAlias[2]
+        Get IsFileMasterAlias of (phoDbFnSubject(Self)) hTable aiMaster aiAlias to iResult
+        Send AssertIAreEqual iExpected iResult sWhy
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_IsFileMasterAlias_A_Master
+        Send DbFnCheckKind 10 DF_FILE_IS_MASTER "The first of the masters."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_IsFileMasterAlias_An_Alias
+        Send DbFnCheckKind 21 DF_FILE_IS_ALIAS "The first of the aliases."
+        Send DbFnCheckKind 11 DF_FILE_IS_ALIAS "A later one of the aliases."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_IsFileMasterAlias_In_Both_Is_A_Master
+        Send DbFnCheckKind 12 DF_FILE_IS_MASTER "The masters are looked through first, to the last one."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_IsFileMasterAlias_Neither
+        Integer[] aiNone
+        Integer iResult
+
+        Send DbFnCheckKind 99 DF_FILE_ALIAS_DEFAULT "In neither list."
+        Get IsFileMasterAlias of (phoDbFnSubject(Self)) 10 aiNone aiNone to iResult
+        Send AssertIAreEqual DF_FILE_ALIAS_DEFAULT iResult "Both lists empty."
+    End_Procedure
+
+End_Object

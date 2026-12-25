@@ -1,0 +1,328 @@
+// oCaptureWindow-Tests.pkg - CaptureWindow's lookup of a shell folder: the wide Windows function from
+// DataFlex 20, the ANSI one before it.
+
+Use DFUnit\Fixturing\Fixture.pkg
+Use CaptureWindow.pkg
+Use UnitTestHeaps.pkg
+Use vWin32fh.pkg
+
+Object oCaptureWindow_Tests is a cTestFixture
+    Set psTestFixtureName to "CaptureWindow - the Pictures folder"
+
+    { Published=True }
+    Procedure Test_cwShellFolderPath_Finds_The_Pictures_Folder
+        String sFolder
+        Boolean bExists
+
+        Get cwShellFolderPath CW_CSIDL_MYPICTURES to sFolder
+        Send Assert (sFolder <> "") "A folder comes back."
+        Get vFolderExists sFolder to bExists
+        Send Assert bExists ("And that folder is there:" * sFolder)
+        Send AssertIAreEqual 0 (UnitTestDamagedHeaps()) "Windows finds no damaged heap after the call."
+    End_Procedure
+
+End_Object
+
+Object oCaptureWindow_FolderFormat_Tests is a cTestFixture
+    Set psTestFixtureName to "CaptureWindow - cwFolderFormat"
+
+    { Published = True }
+    Procedure Test_cwFolderFormat_Adds_The_Backslash
+        String sResult
+        Get cwFolderFormat "C:\My Pictures" to sResult
+        Send AssertSAreEqual "C:\My Pictures\" sResult "A file name can be put after it now."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_cwFolderFormat_Keeps_The_Backslash_There_Is
+        String sResult
+        Get cwFolderFormat "C:\My Pictures\" to sResult
+        Send AssertSAreEqual "C:\My Pictures\" sResult "One at the end, not two."
+    End_Procedure
+
+    // The blanks at the end hide the backslash, unless they go first.
+    { Published = True }
+    Procedure Test_cwFolderFormat_Takes_The_Blanks_Off_First
+        String sResult
+        Get cwFolderFormat "  C:\My Pictures\  " to sResult
+        Send AssertSAreEqual "C:\My Pictures\" sResult "No blanks around it, those inside stay, and one backslash."
+    End_Procedure
+
+End_Object
+
+Class cCvwTestObject is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Boolean Scope_State False
+    End_Procedure
+End_Class
+
+Object oCaptureWindow_CurrentView_Tests is a cTestFixture
+    Set psTestFixtureName to "CaptureWindow - Current_View"
+
+    Property Handle phoCvwPanel 0
+    Property Handle phoCvwView 0
+    Property Handle phoCvwGroup 0
+    Property Handle phoCvwForm 0
+    Property Handle phoCvwFocus 0
+
+    Function Focus Returns Handle
+        Function_Return (phoCvwFocus(Self))
+    End_Function
+
+    // Each inside the one before: the panel, a view, a group and a form. The first two are scopes.
+    Procedure Setup
+        Handle ho
+
+        Get Create (RefClass(cCvwTestObject)) to ho
+        Set Scope_State of ho to True
+        Set phoCvwPanel to ho
+        Get Create of ho (RefClass(cCvwTestObject)) to ho
+        Set Scope_State of ho to True
+        Set phoCvwView to ho
+        Get Create of ho (RefClass(cCvwTestObject)) to ho
+        Set phoCvwGroup to ho
+        Get Create of ho (RefClass(cCvwTestObject)) to ho
+        Set phoCvwForm to ho
+    End_Procedure
+
+    Procedure TearDown
+        Send Destroy of (phoCvwPanel(Self))
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Current_View_Directly_In_The_View
+        Integer iResult
+
+        Set phoCvwFocus to (phoCvwGroup(Self))
+        Get Current_View to iResult
+        Send AssertIAreEqual (phoCvwView(Self)) iResult "The parent is the view."
+    End_Procedure
+
+    // The view is the nearest scope: the panel around it is one too.
+    { Published = True }
+    Procedure Test_Current_View_Passes_What_Is_Not_A_View
+        Integer iResult
+
+        Set phoCvwFocus to (phoCvwForm(Self))
+        Get Current_View to iResult
+        Send AssertIAreEqual (phoCvwView(Self)) iResult "Past the group, and no further than the view."
+    End_Procedure
+
+End_Object
+
+Object oCaptureWindow_FindParent_Tests is a cTestFixture
+    Set psTestFixtureName to "CaptureWindow - Find_Parent"
+
+    Property Handle phoFpOuter 0
+    Property Handle phoFpMiddle 0
+    Property Handle phoFpInner 0
+
+    // Three objects, each inside the one before: outer, middle, inner.
+    Procedure Setup
+        Handle ho
+
+        Get Create (RefClass(cObject)) to ho
+        Set phoFpOuter to ho
+        Get Create of ho (RefClass(cObject)) to ho
+        Set phoFpMiddle to ho
+        Get Create of ho (RefClass(cObject)) to ho
+        Set phoFpInner to ho
+    End_Procedure
+
+    Procedure TearDown
+        Send Destroy of (phoFpOuter(Self))
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Find_Parent_The_Object_Itself
+        Boolean bResult
+        Get Find_Parent (phoFpInner(Self)) (phoFpInner(Self)) to bResult
+        Send Assert bResult "An object counts as inside itself."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Find_Parent_The_Parent
+        Boolean bResult
+        Get Find_Parent (phoFpInner(Self)) (phoFpMiddle(Self)) to bResult
+        Send Assert bResult "One level up."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Find_Parent_Further_Up
+        Boolean bResult
+        Get Find_Parent (phoFpInner(Self)) (phoFpOuter(Self)) to bResult
+        Send Assert bResult "Two levels up."
+        Move False to bResult
+        Get Find_Parent (phoFpInner(Self)) Desktop to bResult
+        Send Assert bResult "The desktop is above every object."
+    End_Procedure
+
+    // The search goes up only: a child is not a parent.
+    { Published = True }
+    Procedure Test_Find_Parent_Not_Downwards
+        Boolean bResult
+        Move True to bResult
+        Get Find_Parent (phoFpOuter(Self)) (phoFpInner(Self)) to bResult
+        Send AssertFalse bResult "The inner object is not above the outer one."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Find_Parent_An_Object_Beside_It
+        Handle hoBeside
+        Boolean bResult
+
+        Get Create of (phoFpOuter(Self)) (RefClass(cObject)) to hoBeside
+        Move True to bResult
+        Get Find_Parent (phoFpInner(Self)) hoBeside to bResult
+        Send AssertFalse bResult "It has the same outer object, but holds nothing."
+    End_Procedure
+
+    // No object has the focus.
+    { Published = True }
+    Procedure Test_Find_Parent_Without_A_Focus
+        Boolean bResult
+        Move True to bResult
+        Get Find_Parent 0 (phoFpOuter(Self)) to bResult
+        Send AssertFalse bResult "Nothing is inside nothing."
+    End_Procedure
+
+End_Object
+
+Class cSnapTestWorkspace is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property String psHome ""
+        Property String psWorkspaceWSFile ""
+    End_Procedure
+End_Class
+
+Class cSnapTestApplication is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Handle phoWorkspace 0
+    End_Procedure
+End_Class
+
+Object oCaptureWindow_MoreTests is a cTestFixture
+    Set psTestFixtureName to "CaptureWindow - the folder of the snapshots"
+
+    Property String psSnapHome ""
+    Property Handle phoSnapWorkspace 0
+    Property Handle phoSnapApplication 0
+
+    Procedure RemoveSnapFolder String sFolder
+        If (vFolderExists(sFolder)) Begin
+            Remove_Directory sFolder
+        End
+    End_Procedure
+
+    Procedure RemoveSnapFiles
+        String sHome
+        Get psSnapHome to sHome
+        If (vFilePathExists(sHome + "\Test.ws")) Begin
+            EraseFile (sHome + "\Test.ws")
+        End
+        Send RemoveSnapFolder (sHome + "\Capture")
+        Send RemoveSnapFolder (sHome + "\Shots")
+        Send RemoveSnapFolder sHome
+    End_Procedure
+
+    // An empty workspace folder.
+    Procedure Setup
+        String sHome
+        Handle ho
+
+        Get vGetTempPath to sHome
+        Get vFolderFormat sHome to sHome
+        Move (sHome + "RDCSnapShotFolderTest") to sHome
+        Set psSnapHome to sHome
+        Send RemoveSnapFiles
+        Make_Directory sHome
+
+        Get Create (RefClass(cSnapTestWorkspace)) to ho
+        Set psHome of ho to sHome
+        Set psWorkspaceWSFile of ho to (sHome + "\Test.ws")
+        Set phoSnapWorkspace to ho
+        Get Create (RefClass(cSnapTestApplication)) to ho
+        Set phoWorkspace of ho to (phoSnapWorkspace(Self))
+        Set phoSnapApplication to ho
+    End_Procedure
+
+    Procedure TearDown
+        Send Destroy of (phoSnapApplication(Self))
+        Send Destroy of (phoSnapWorkspace(Self))
+        Send RemoveSnapFiles
+    End_Procedure
+
+    // Writes the .ws file, with sLine in its [Capture] section.
+    Procedure WriteSnapWorkspace String sLine
+        Integer iChannel
+        Get Seq_New_Channel to iChannel
+        Direct_Output channel iChannel (psSnapHome(Self) + "\Test.ws")
+        Writeln channel iChannel "[Workspace]"
+        Writeln channel iChannel "Home=.."
+        Writeln channel iChannel "[Capture]"
+        Writeln channel iChannel sLine
+        Close_Output channel iChannel
+        Send Seq_Release_Channel iChannel
+    End_Procedure
+
+    // SnapShotFolder, for the test's own workspace.
+    Function SnapFolder Returns String
+        Handle hoSaved
+        String sFolder
+        Move ghoApplication to hoSaved
+        Move (phoSnapApplication(Self)) to ghoApplication
+        Get SnapShotFolder to sFolder
+        Move hoSaved to ghoApplication
+        Function_Return sFolder
+    End_Function
+
+    { Published = True }
+    Procedure Test_SnapShotFolder_Is_Capture_When_None_Is_Named
+        String sFolder
+        Send WriteSnapWorkspace "Other=x"
+        Get SnapFolder to sFolder
+        Send AssertSAreEqual (psSnapHome(Self) + "\Capture") sFolder "Capture, in the home folder."
+        Send Assert (vFolderExists(psSnapHome(Self) + "\Capture")) "It has been made."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_SnapShotFolder_A_Name_Is_In_The_Home_Folder
+        String sFolder
+        Send WriteSnapWorkspace "Capture Folder=Shots"
+        Get SnapFolder to sFolder
+        Send AssertSAreEqual (psSnapHome(Self) + "\Shots") sFolder "The folder of the .ws file."
+        Send Assert (vFolderExists(psSnapHome(Self) + "\Shots")) "It has been made."
+        Send AssertFalse (vFolderExists(psSnapHome(Self) + "\Capture")) "The default one has not."
+    End_Procedure
+
+    // The .ws file is in Programs: seen from there, ..\ is the home folder.
+    { Published = True }
+    Procedure Test_SnapShotFolder_Dot_Dot_Is_The_Home_Folder
+        String sFolder
+        Send WriteSnapWorkspace "Capture Folder=..\Shots"
+        Get SnapFolder to sFolder
+        Send AssertSAreEqual (psSnapHome(Self) + "\Shots") sFolder "..\ is taken off."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_SnapShotFolder_One_Dot_Is_The_Home_Folder
+        String sFolder
+        Send WriteSnapWorkspace "Capture Folder=.\Shots"
+        Get SnapFolder to sFolder
+        Send AssertSAreEqual (psSnapHome(Self) + "\Shots") sFolder ".\ is taken off."
+    End_Procedure
+
+    // Making a folder that is there would fail, with a message box: a second call must not try.
+    { Published = True }
+    Procedure Test_SnapShotFolder_Takes_A_Folder_That_Is_There
+        String sFolder
+        Send WriteSnapWorkspace "Capture Folder=Shots"
+        Make_Directory (psSnapHome(Self) + "\Shots")
+        Get SnapFolder to sFolder
+        Send AssertSAreEqual (psSnapHome(Self) + "\Shots") sFolder "The same folder."
+    End_Procedure
+
+End_Object

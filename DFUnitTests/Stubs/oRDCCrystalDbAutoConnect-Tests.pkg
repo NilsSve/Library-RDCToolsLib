@@ -1,0 +1,32 @@
+﻿// Unit test stubs for AppSrc\cRDCCrystalDbAutoConnect.pkg, written by DFUnitTestBuilder 2026-12-23.
+// The methods in that file that no test calls, riskiest first. Fill in each TODO, and delete a stub that is
+// not worth a test. Once filled in, '4. Run tests' moves it to DFUnitTests - into the test file of its name there.
+// The expected values are placeholders (0, "", True, or Send Assert False): until each is filled in, a stub passes or fails by chance.
+// LEFT AS A STUB, and not in the test program: cRDCCrystalDbAutoConnect.pkg creates the object oCrystalDbAutoConnect at
+// its end, so a Use of it here would add that to the test program (rule 11 of AGENTS.md), and the class is in no other file.
+// The package does not compile by itself either: it uses the struct tDLLVersion, which neither this library nor DataFlex 26
+// declares, and vWin32fh.pkg without a Use of it. A test file can supply both: with them it compiled, 2026-12-24.
+Use cRDCCrystalDbAutoConnect.pkg
+
+Object oRDCCrystalDbAutoConnect_Tests is a cTestFixture
+
+    { Published = True }
+    Procedure Test_CrystalConnectionProperty
+        Handle hoSubject
+        Handle hoConnectionProperties
+        String sProperty
+        String sValue
+        Boolean bResult
+
+        // TODO: fill in this test, then delete the next two lines. Until then it calls nothing.
+        Send Skip "CrystalConnectionProperty: TODO - not filled in yet"
+        Procedure_Return
+
+        Get Create (RefClass(cCrystalDbAutoConnect)) to hoSubject
+        // TODO: give the parameters values, and set up what CrystalConnectionProperty needs.
+        Get CrystalConnectionProperty of hoSubject hoConnectionProperties sProperty sValue to bResult
+        Send Assert (bResult = True) "CrystalConnectionProperty"   // TODO: True or False?
+        Send Destroy of hoSubject
+    End_Procedure
+
+End_Object

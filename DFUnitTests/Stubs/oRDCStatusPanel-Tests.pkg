@@ -1,0 +1,31 @@
+﻿// Unit test stubs for AppSrc\RDCStatusPanel.pkg, written by DFUnitTestBuilder 2026-12-24.
+// The methods in that file that no test calls, riskiest first. Fill in each TODO, and delete a stub that is
+// not worth a test. Once filled in, '4. Run tests' moves it to DFUnitTests - into the test file of its name there.
+// The expected values are placeholders (0, "", True, or Send Assert False): until each is filled in, a stub passes or fails by chance.
+// LEFT AS A STUB, and not in the test program: RDCStatusPanel.pkg declares an object, not a class. A Use of it adds a second
+// Status_Panel to the test program and makes it the program's ghoStatusPanel (rule 11 of AGENTS.md). It does compile
+// there (checked 2026-12-25), but there is no class to test UpdateStatusBar through.
+Use RDCStatusPanel.pkg
+
+Object oRDCStatusPanel_Tests is a cTestFixture
+
+    { Published = True }
+    Procedure Test_UpdateStatusBar
+        Handle hoSubject
+        Number nByX
+
+        // TODO: fill in this test, then delete the next two lines. Until then it calls nothing.
+        Send Skip "UpdateStatusBar: TODO - not filled in yet"
+        Procedure_Return
+
+        Move 0 to hoSubject   // TODO: the object that declares UpdateStatusBar
+        If (hoSubject = 0) Begin
+            Send Assert False "UpdateStatusBar: TODO - point hoSubject at the object that declares it"
+            Procedure_Return
+        End
+        // TODO: give the parameters values, and set up what UpdateStatusBar needs.
+        Send UpdateStatusBar of hoSubject nByX
+        Send Assert False "UpdateStatusBar: TODO - check what it changed"
+    End_Procedure
+
+End_Object

@@ -1,0 +1,358 @@
+﻿// oRDCAsyncProcess-Tests.pkg - cRDCAsyncProcess.StartProcess, a program that is watched while it runs,
+// and _RunHidden, the helper KillProcess starts taskkill with: a program that is never looked at again, with no window.
+//
+// UnitTestProcesses.pkg stands in for CreateProcessW: this fixture is told of each start, and can have it refused.
+// The only program that really runs is cmd.exe, which ends by itself, within about a second.
+Use DFUnit\Fixturing\Fixture.pkg
+Use UnitTestProcesses.pkg     // first: its stand-ins must be there before StartProg.pkg brings Windows' own
+Use StartProg.pkg
+Use cRDCAsyncProcess.pkg
+
+External_Function UTAsync_OpenProcess "OpenProcess" Kernel32.dll DWord dwAccess Integer bInherit DWord dwProcessId Returns Handle
+External_Function UTAsync_WaitForSingleObject "WaitForSingleObject" Kernel32.dll Handle hObject DWord dwMilliseconds Returns DWord
+External_Function UTAsync_CloseHandle "CloseHandle" Kernel32.dll Handle hObject Returns Integer
+
+Object oRDCAsyncProcess_Tests is a cTestFixture
+    Set psTestFixtureName to "cRDCAsyncProcess - a program started and watched, or forgotten"
+
+    Property Handle  phoAsyncSubject 0
+    Property Boolean pbAsyncLetItStart False
+    // What Windows was asked for: the last start only.
+    Property Integer piAsyncStarts 0
+    Property String  psAsyncCmdLine ""
+    Property Boolean pbAsyncHasFolder False
+    Property Integer piAsyncInherit -1
+    Property DWord   pdwAsyncFlags 0
+    Property tStartInfo ptAsyncStartup
+    // True: keep a handle of our own to the program that started, in phAsyncChild.
+    Property Boolean pbAsyncWatch False
+    Property Handle  phAsyncChild 0
+
+    Procedure Setup
+        Handle hoSubject
+
+        Set pbAsyncLetItStart to False
+        Set piAsyncStarts to 0
+        Set psAsyncCmdLine to ""
+        Set pbAsyncHasFolder to False
+        Set piAsyncInherit to -1
+        Set pdwAsyncFlags to 0
+        Set pbAsyncWatch to False
+        Set phAsyncChild to 0
+        Get Create (RefClass(cRDCAsyncProcess)) to hoSubject
+        Set phoAsyncSubject to hoSubject
+        Move Self to ghoUnitTestCreateProcess
+    End_Procedure
+
+    Procedure TearDown
+        Integer iVoid
+
+        Move 0 to ghoUnitTestCreateProcess
+        If (phAsyncChild(Self) <> 0) Begin
+            Move (UTAsync_CloseHandle(phAsyncChild(Self))) to iVoid
+            Set phAsyncChild to 0
+        End
+        Send Destroy of (phoAsyncSubject(Self))
+        Set phoAsyncSubject to 0
+    End_Procedure
+
+    // *** What the stand-in for CreateProcessW tells ***
+
+    Function OnTestCreateProcess Pointer pCmdLine Pointer pWorkDir Integer bInherit DWord dwFlags Pointer pStartup Returns Boolean
+        tStartInfo tStartup
+        WString wText
+        Integer iChars
+        Boolean bVoid
+
+        Set piAsyncStarts to (piAsyncStarts(Self) + 1)
+        Move (RDCTest_lstrlenW(pCmdLine)) to iChars
+        Move (ZeroString(iChars + 1)) to wText
+        Move (MemCopy(AddressOf(wText), pCmdLine, (iChars * 2))) to bVoid
+        Set psAsyncCmdLine to (CString(wText))
+        Set pbAsyncHasFolder to (pWorkDir <> 0)
+        Set piAsyncInherit to bInherit
+        Set pdwAsyncFlags to dwFlags
+        Move (MemCopy(AddressOf(tStartup), pStartup, SizeOfType(tStartInfo))) to bVoid
+        Set ptAsyncStartup to tStartup
+        Function_Return (pbAsyncLetItStart(Self))
+    End_Function
+
+    // _RunHidden still has its own handle here, so the id cannot have gone to another process yet.
+    // 1052672 is PROCESS_QUERY_LIMITED_INFORMATION and SYNCHRONIZE.
+    Procedure OnTestProcessCreated Pointer pProcessInformation
+        tProcessInfo tInfo
+        Boolean bVoid
+
+        If (pbAsyncWatch(Self)) Begin
+            Move (MemCopy(AddressOf(tInfo), pProcessInformation, SizeOfType(tProcessInfo))) to bVoid
+            Set phAsyncChild to (UTAsync_OpenProcess(1052672, 0, tInfo.dwProcessId))
+        End
+    End_Procedure
+
+    // *** _RunHidden ***
+
+    { Published = True }
+    Procedure Test__RunHidden_Puts_Quotes_Around_The_Command
+        Boolean bResult
+
+        Get _RunHidden of (phoAsyncSubject(Self)) "C:\My Tools\tool.exe" "/one two" to bResult
+        Send AssertSAreEqual '"C:\My Tools\tool.exe" /one two' (psAsyncCmdLine(Self)) "The path has a space, the parameters stay as they are."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test__RunHidden_Leaves_Double_Quotes_As_They_Are
+        Boolean bResult
+
+        Get _RunHidden of (phoAsyncSubject(Self)) '"C:\My Tools\tool.exe"' "/one" to bResult
+        Send AssertSAreEqual '"C:\My Tools\tool.exe" /one' (psAsyncCmdLine(Self)) "No second pair."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test__RunHidden_Leaves_Single_Quotes_As_They_Are
+        Boolean bResult
+
+        Get _RunHidden of (phoAsyncSubject(Self)) "'tool.exe'" "/one" to bResult
+        Send AssertSAreEqual "'tool.exe' /one" (psAsyncCmdLine(Self)) "No double quotes around them."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test__RunHidden_Asks_For_No_Window
+        Boolean bResult
+        tStartInfo tStartup
+
+        Get _RunHidden of (phoAsyncSubject(Self)) "tool.exe" "" to bResult
+        Get ptAsyncStartup to tStartup
+        Send AssertIAreEqual CREATE_NO_WINDOW (pdwAsyncFlags(Self)) "No console for a console program."
+        Send AssertIAreEqual SW_HIDE tStartup.wShowWindow "A window of its own is hidden."
+        Send AssertIAreEqual STARTF_USESHOWWINDOW tStartup.dwFlags "Windows is told to look at wShowWindow."
+        Send AssertIAreEqual (SizeOfType(tStartInfo)) tStartup.cb "The size of the struct."
+        Send AssertIAreEqual 0 (piAsyncInherit(Self)) "The program gets none of our handles."
+        Send AssertFalse (pbAsyncHasFolder(Self)) "No folder named: it starts in the current one."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test__RunHidden_Says_False_When_The_Start_Fails
+        Boolean bResult
+
+        Move True to bResult
+        Get _RunHidden of (phoAsyncSubject(Self)) "tool.exe" "" to bResult
+        Send AssertFalse bResult "KillProcess then ends the program itself."
+        Send AssertIAreEqual 1 (piAsyncStarts(Self)) "Tried once."
+    End_Procedure
+
+    // cmd.exe answers 42, so both the program and its parameters got there.
+    { Published = True }
+    Procedure Test__RunHidden_Runs_The_Program_And_Keeps_Nothing_Of_It
+        Boolean bResult
+        DWord dwExitCode
+        Integer iVoid iWait
+        Handle hChild
+
+        Set pbAsyncLetItStart to True
+        Set pbAsyncWatch to True
+        Get _RunHidden of (phoAsyncSubject(Self)) "cmd.exe" "/c exit 42" to bResult
+        Get phAsyncChild to hChild
+        Move -1 to iWait
+        Move 0 to dwExitCode
+        If (hChild <> 0) Begin
+            Move (UTAsync_WaitForSingleObject(hChild, 10000)) to iWait
+            Move (UT_GetExitCodeProcess(hChild, AddressOf(dwExitCode))) to iVoid
+        End
+        Send Assert bResult "Started."
+        Send AssertIAreEqual 0 iWait "It ended within ten seconds."
+        Send AssertIAreEqual 42 dwExitCode "Its exit code."
+        Send Assert (phProcess(phoAsyncSubject(Self)) = 0) "The object holds no handle to it."
+        Send AssertFalse (pbActive(phoAsyncSubject(Self))) "It is not the object's running program."
+    End_Procedure
+
+    // Two handles for each start, 20 in all, when it did not close them. The first start is not counted: Windows may open
+    // some handles of its own then.
+    { Published = True }
+    Procedure Test__RunHidden_Closes_Its_Handles
+        Boolean bResult
+        Integer iStart iBefore iAfter
+
+        Set pbAsyncLetItStart to True
+        Get _RunHidden of (phoAsyncSubject(Self)) "cmd.exe" "/c exit 0" to bResult
+        Move (UnitTestHandleCount()) to iBefore
+        For iStart from 1 to 10
+            Get _RunHidden of (phoAsyncSubject(Self)) "cmd.exe" "/c exit 0" to bResult
+        Loop
+        Move (UnitTestHandleCount()) to iAfter
+        Send AssertIAreEqual 11 (piAsyncStarts(Self)) "All of them were asked for."
+        Send Assert (iAfter - iBefore < 10) ("Open handles before and after ten starts:" * String(iBefore) * String(iAfter))
+    End_Procedure
+
+    // *** StartProcess ***
+
+    // Asks for a start in the current folder, which the stand-in refuses, and gives the command line Windows would get.
+    Function AsyncCommandLine String sCommand String sParams Returns String
+        Boolean bVoid
+
+        Set pbAsyncLetItStart to False
+        Get StartProcess of (phoAsyncSubject(Self)) sCommand sParams "." False to bVoid
+        Function_Return (psAsyncCmdLine(Self))
+    End_Function
+
+    { Published = True }
+    Procedure Test_StartProcess_Puts_Quotes_Around_The_Command
+        Send AssertSAreEqual '"C:\My Tools\tool.exe" /one two' (AsyncCommandLine(Self, "C:\My Tools\tool.exe", "/one two")) "The path has a space, the parameters stay as they are."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_StartProcess_Leaves_Double_Quotes_As_They_Are
+        Send AssertSAreEqual '"C:\My Tools\tool.exe" /one' (AsyncCommandLine(Self, '"C:\My Tools\tool.exe"', "/one")) "No second pair."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_StartProcess_Leaves_Single_Quotes_As_They_Are
+        Send AssertSAreEqual "'tool.exe' /one" (AsyncCommandLine(Self, "'tool.exe'", "/one")) "No double quotes around them."
+    End_Procedure
+
+    // An empty folder is taken for a mistake of the caller: Windows is not asked, and psLastError says why.
+    { Published = True }
+    Procedure Test_StartProcess_Without_A_Folder_Nothing_Starts
+        Boolean bEmpty bSpaces
+        String sEmpty sSpaces
+
+        Set pbAsyncLetItStart to True
+        Move True to bEmpty
+        Move True to bSpaces
+        Get StartProcess of (phoAsyncSubject(Self)) "cmd.exe" "/c exit 0" "" False to bEmpty
+        Get psLastError of (phoAsyncSubject(Self)) to sEmpty
+        Set psLastError of (phoAsyncSubject(Self)) to ""
+        Get StartProcess of (phoAsyncSubject(Self)) "cmd.exe" "/c exit 0" "   " False to bSpaces
+        Get psLastError of (phoAsyncSubject(Self)) to sSpaces
+        Send CleanUp of (phoAsyncSubject(Self))
+        Send AssertFalse bEmpty "An empty folder."
+        Send AssertFalse bSpaces "Spaces."
+        Send AssertIAreEqual 0 (piAsyncStarts(Self)) "Windows was not asked."
+        Send Assert (sEmpty contains "sWorkDir is empty") ("The reason, for an empty folder:" * sEmpty)
+        Send Assert (sSpaces contains "sWorkDir is empty") ("The reason, for spaces:" * sSpaces)
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_StartProcess_The_Folder_Goes_To_Windows
+        Boolean bVoid bDot bNamed
+
+        Get StartProcess of (phoAsyncSubject(Self)) "tool.exe" "" "." False to bVoid
+        Get pbAsyncHasFolder to bDot
+        Get StartProcess of (phoAsyncSubject(Self)) "tool.exe" "" "C:\Work" False to bVoid
+        Get pbAsyncHasFolder to bNamed
+        Send AssertFalse bDot "A dot is the current folder: Windows is given none."
+        Send Assert bNamed "Any other folder is handed on."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_StartProcess_A_Hidden_Window
+        Boolean bVoid
+        tStartInfo tStartup
+
+        Get StartProcess of (phoAsyncSubject(Self)) "tool.exe" "" "." False to bVoid
+        Get ptAsyncStartup to tStartup
+        Send AssertIAreEqual SW_HIDE tStartup.wShowWindow "A window of its own is hidden."
+        Send AssertIAreEqual STARTF_USESHOWWINDOW tStartup.dwFlags "Windows is told to look at wShowWindow."
+        Send AssertIAreEqual (SizeOfType(tStartInfo)) tStartup.cb "The size of the struct."
+        Send AssertIAreEqual CREATE_NO_WINDOW (pdwAsyncFlags(Self)) "And a console program gets no console."
+        Send AssertIAreEqual 0 (piAsyncInherit(Self)) "The program gets none of our handles."
+    End_Procedure
+
+    // The start is refused, so no window comes up in the test.
+    { Published = True }
+    Procedure Test_StartProcess_A_Window_That_Is_Shown
+        Boolean bVoid
+        tStartInfo tStartup
+
+        Get StartProcess of (phoAsyncSubject(Self)) "tool.exe" "" "." True to bVoid
+        Get ptAsyncStartup to tStartup
+        Send AssertIAreEqual SW_SHOW tStartup.wShowWindow "The window is shown."
+        Send AssertIAreEqual STARTF_USESHOWWINDOW tStartup.dwFlags "Windows is told to look at wShowWindow."
+        Send AssertIAreEqual 0 (pdwAsyncFlags(Self)) "A console program gets its console."
+    End_Procedure
+
+    // Windows itself says no: there is no such program, which is its error 2.
+    { Published = True }
+    Procedure Test_StartProcess_Says_Why_The_Start_Failed
+        Boolean bResult
+        Handle hoSubject
+
+        Get phoAsyncSubject to hoSubject
+        Set pbAsyncLetItStart to True
+        Move True to bResult
+        Get StartProcess of hoSubject "NoSuchProgram7Q.exe" "" "." False to bResult
+        Send AssertFalse bResult "Not started."
+        Send AssertSAreEqual "CreateProcess failed; GetLastError= 2" (psLastError(hoSubject)) "ERROR_FILE_NOT_FOUND."
+        Send AssertFalse (pbActive(hoSubject)) "There is no running program."
+        Send Assert (phProcess(hoSubject) = 0) "And no handle of one."
+    End_Procedure
+
+    // The program takes about a second, so it is still running when StartProcess comes back.
+    { Published = True }
+    Procedure Test_StartProcess_Comes_Back_While_The_Program_Runs
+        Boolean bResult bRunning bActive bThread
+        Integer iWait iExitCode
+        Handle hoSubject
+        String sError
+
+        Get phoAsyncSubject to hoSubject
+        Set psLastError of hoSubject to "from the last time"
+        Set pbAsyncLetItStart to True
+        Get StartProcess of hoSubject "cmd.exe" "/c ping -n 2 127.0.0.1 >nul & exit 42" "." False to bResult
+        Get IsProcessRunning of hoSubject to bRunning
+        Get pbActive of hoSubject to bActive
+        Get psLastError of hoSubject to sError
+        Move (phThread(hoSubject) <> 0) to bThread
+        Move -1 to iWait
+        If (phProcess(hoSubject) <> 0) Begin
+            Move (UTAsync_WaitForSingleObject(phProcess(hoSubject), 10000)) to iWait
+        End
+        Get ProcessExitCode of hoSubject to iExitCode
+        Send CleanUp of hoSubject
+        Send Assert bResult "Started."
+        Send Assert bRunning "It is not waited for."
+        Send Assert bActive "It is the object's running program."
+        Send Assert bThread "The object has the handle of its thread too."
+        Send AssertSAreEqual "" sError "The error of an earlier start is gone."
+        Send AssertIAreEqual 0 iWait "It ended within ten seconds."
+        Send AssertIAreEqual 42 iExitCode "It is the program that was asked for."
+    End_Procedure
+
+    // The object still has the program before: a start that fails must not leave that one behind as if it were the new one.
+    { Published = True }
+    Procedure Test_StartProcess_That_Fails_Forgets_The_Program_Before
+        Boolean bFirst bSecond
+        Handle hoSubject
+
+        Get phoAsyncSubject to hoSubject
+        Set pbAsyncLetItStart to True
+        Get StartProcess of hoSubject "cmd.exe" "/c exit 0" "." False to bFirst
+        Get StartProcess of hoSubject "cmd.exe" "/c exit 0" "" False to bSecond
+        Send Assert bFirst "The first one started."
+        Send AssertFalse bSecond "The second one did not: it has no folder."
+        Send AssertFalse (pbActive(hoSubject)) "There is no running program."
+        Send Assert (phProcess(hoSubject) = 0) "No handle of a process."
+        Send Assert (phThread(hoSubject) = 0) "And none of a thread."
+        Send CleanUp of hoSubject
+    End_Procedure
+
+    // Two handles for each start, 20 in all, when the ones of the program before were not closed.
+    { Published = True }
+    Procedure Test_StartProcess_Closes_The_Handles_Of_The_Program_Before
+        Boolean bVoid
+        Integer iStart iBefore iAfter
+        Handle hoSubject
+
+        Get phoAsyncSubject to hoSubject
+        Set pbAsyncLetItStart to True
+        Get StartProcess of hoSubject "cmd.exe" "/c exit 0" "." False to bVoid
+        Move (UnitTestHandleCount()) to iBefore
+        For iStart from 1 to 10
+            Get StartProcess of hoSubject "cmd.exe" "/c exit 0" "." False to bVoid
+        Loop
+        Move (UnitTestHandleCount()) to iAfter
+        Send CleanUp of hoSubject
+        Send AssertIAreEqual 11 (piAsyncStarts(Self)) "All of them were asked for."
+        Send Assert (iAfter - iBefore < 10) ("Open handles before and after ten starts:" * String(iBefore) * String(iAfter))
+    End_Procedure
+
+End_Object

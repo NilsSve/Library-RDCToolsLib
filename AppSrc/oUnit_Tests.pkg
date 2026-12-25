@@ -26,5 +26,31 @@ Object oWorkspace_Tests is a cTestFixture
     Use oTypeFaceWinTextMetric-Tests.pkg
     Use oRDCSuggestionIniForm-Tests.pkg
     Use oRDCFontDialog-Tests.pkg
+    Use oRDCIconPanel-Tests.pkg
+    Use oRDCReadDirValidationTable-Tests.pkg
+    Use oRDCGridClipboard-Tests.pkg
+    Use oRDCSkinComboBoxCJMenuItem-Tests.pkg
+    Use oRDCSuggestionsBaseClasses-Tests.pkg
+    Use oDataBaseFunctions-Tests.pkg
+    Use oRDCCJGridColumnButton-Tests.pkg
+    Use oRDCCJGridColumnSuggestion-Tests.pkg
+    Use oDataBaseFunctionsClass-Tests.pkg
+    Use oSkinComboBoxCJMenuItem-Tests.pkg
+    Use oRDCAsyncProcess-Tests.pkg
+    Use oRDCAutoCreateNewID-Tests.pkg
+    Use oRDCSplitterContainerMixin-Tests.pkg
+    Use oRDCDbCJGrid-Tests.pkg
+    Use oRDCCJSelectionGrid-Tests.pkg
+    Use oRDCCheckBoxGrid-Tests.pkg
+    Use UnitTestProcesses.pkg
+    Use oRDCRunProgram-Tests.pkg
+    Use oSelectFolderDialog-Tests.pkg
+    Use oRDCCJGridColumnHyperLink-Tests.pkg
+    Use oRDCDbCJGridColumnHyperLink-Tests.pkg
+    Use oRDCCJTextEditMenuItem-Tests.pkg
+    Use oRDCLogFile-Tests.pkg
+    Use oRDCTimeSpan-Tests.pkg
+    Use oRDCProjectIniFile-Tests.pkg
+    Use oRDCDbCJGridColumn-Tests.pkg
 
 End_Object

@@ -1,0 +1,140 @@
+﻿// oRDCCJGridColumnSuggestion-Tests.pkg - cRDCCJGridColumnSuggestion: the values of its column that match what is typed
+// (OnFindSuggestions), and what the grid is asked to do with the chosen one (OnSelectSuggestion).
+//
+// No grid is shown: the fixture is the parent of the column, and answers what the column asks of its grid.
+Use DFUnit\Fixturing\Fixture.pkg
+Use DFAllEnt.pkg
+Use cCJGrid.pkg
+Use cRDCCJGridColumnSuggestion.pkg
+
+Class cCsgTestSource is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Integer SelectedRow 0
+        Property tDataSourceRow[] DataSource
+    End_Procedure
+End_Class
+
+Object oRDCCJGridColumnSuggestion_Tests is a cTestFixture
+    Set psTestFixtureName to "cRDCCJGridColumnSuggestion - suggestions from the column"
+
+    Property Handle phoCsgColumn 0
+    Property String psCsgDone ""
+
+    // *** What the column asks of its grid ***
+
+    Property Handle phoDataSource 0
+
+    Procedure RegisterColumn Handle hoColumn
+    End_Procedure
+
+    Procedure RequestFindColumnValue Integer iColumn String sValue Boolean bFindGE Integer iStartRow
+        Set psCsgDone to (psCsgDone(Self) + "[find " + String(iColumn) + "," + sValue + "," + String(bFindGE) + "," + String(iStartRow) + "]")
+    End_Procedure
+
+    Procedure ReInitializeData Variant[] aData Boolean bKeepSelections
+        Set psCsgDone to (psCsgDone(Self) + "[data " + String(SizeOfArray(aData)) + "," + String(bKeepSelections) + "]")
+    End_Procedure
+
+    // The rows of the grid: sValues has their values in column 1, with a ; between them. Column 0 has "x" everywhere.
+    Procedure CsgSetRows String sValues
+        String[] asValues
+        tDataSourceRow[] TheData
+        Integer iRow
+
+        Move (StrSplitToArray(sValues, ";")) to asValues
+        For iRow from 0 to (SizeOfArray(asValues) - 1)
+            Move "x" to TheData[iRow].sValue[0]
+            Move asValues[iRow] to TheData[iRow].sValue[1]
+        Loop
+        Set DataSource of (phoDataSource(Self)) to TheData
+    End_Procedure
+
+    Procedure Setup
+        Handle ho
+
+        Get Create (RefClass(cCsgTestSource)) to ho
+        Set phoDataSource to ho
+        Get Create (RefClass(cRDCCJGridColumnSuggestion)) to ho
+        Set piColumnId of ho to 1
+        Set phoCsgColumn to ho
+        Set psCsgDone to ""
+        Send CsgSetRows "Smith;Adams;Blacksmith;Jones"
+    End_Procedure
+
+    Procedure TearDown
+        Send Destroy of (phoCsgColumn(Self))
+        Send Destroy of (phoDataSource(Self))
+        Set phoDataSource to 0
+    End_Procedure
+
+    // The suggestions for sSearch, in one text: "[id=value]" for each.
+    Function CsgFind String sSearch Returns String
+        tSuggestion[] aSuggestions
+        Integer iItem
+        String sText
+
+        Send OnFindSuggestions of (phoCsgColumn(Self)) sSearch (&aSuggestions)
+        For iItem from 0 to (SizeOfArray(aSuggestions) - 1)
+            Move (sText + "[" + aSuggestions[iItem].sRowId + "=" + aSuggestions[iItem].aValues[0] + "]") to sText
+        Loop
+        Function_Return sText
+    End_Function
+
+    // *** OnFindSuggestions ***
+
+    { Published = True }
+    Procedure Test_OnFindSuggestions_Anywhere_In_The_Value_In_Any_Case
+        String sFound
+        Get CsgFind "SM" to sFound
+        Send AssertSAreEqual "[Blacksmith=Blacksmith][Smith=Smith]" sFound "At the start of one and inside the other, sorted."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_OnFindSuggestions_Nothing_Matches
+        String sFound
+        Get CsgFind "x" to sFound
+        Send AssertSAreEqual "" sFound "The x is in the other column only."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_OnFindSuggestions_An_Empty_Grid
+        tDataSourceRow[] NoData
+        String sFound
+        Set DataSource of (phoDataSource(Self)) to NoData
+        Get CsgFind "sm" to sFound
+        Send AssertSAreEqual "" sFound "No rows, no suggestions."
+    End_Procedure
+
+    // The first search keeps the value of the current row, to put it back after the search.
+    { Published = True }
+    Procedure Test_OnFindSuggestions_Keeps_The_Value_Of_The_Current_Row
+        String sFound
+        Set SelectedRow of (phoDataSource(Self)) to 1
+        Get CsgFind "sm" to sFound
+        Send AssertSAreEqual "Adams" (psOrgString(phoCsgColumn(Self))) "The second row, as the grid has it."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_OnFindSuggestions_Forgets_The_Rows_That_Are_Gone
+        String sFound
+        Get CsgFind "sm" to sFound
+        Send CsgSetRows "Adams"
+        Get CsgFind "sm" to sFound
+        Send AssertSAreEqual "" sFound "Only Adams is left in the grid."
+    End_Procedure
+
+    // *** OnSelectSuggestion ***
+
+    // The value is looked for from the first row, and must be the same: False is no "or the next one". The rows stay, and so
+    // do the selections.
+    { Published = True }
+    Procedure Test_OnSelectSuggestion_Goes_To_The_Row_Of_The_Value
+        tSuggestion Suggestion
+        Move "Jones" to Suggestion.sRowId
+        Move "shown" to Suggestion.aValues[0]
+        Send OnSelectSuggestion of (phoCsgColumn(Self)) "jo" Suggestion
+        Send AssertSAreEqual "[find 1,Jones,0,0][data 4,1]" (psCsgDone(Self)) "Column 1, the value of the suggestion, then the four rows again."
+    End_Procedure
+
+End_Object

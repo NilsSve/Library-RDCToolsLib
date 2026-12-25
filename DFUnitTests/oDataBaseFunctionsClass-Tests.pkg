@@ -1,0 +1,824 @@
+﻿// oDataBaseFunctionsClass-Tests.pkg - cDatabaseFunctions: IndexString, the indexes of a table as the Sort command takes
+// them, and RepairNeeded, the state of the header of a table.
+//
+// The table is made for each test, under the temp folder, and opened by its file name: the filelist is not touched.
+Use DFUnit\Fixturing\Fixture.pkg
+Use DFAllEnt.pkg
+Use vWin32fh.pkg
+Use cDataBaseFunctionsClass.pkg
+
+Object oDataBaseFunctionsClass_Tests is a cTestFixture
+    Set psTestFixtureName to "cDatabaseFunctions - the indexes and the header of a table"
+
+    // A file number that is not open while a test runs.
+    Define DBC_TEST_TABLE for 249
+
+    Property String psDbcFolder ""
+    Property Handle phoDbcOldGlobal 0
+    Property Handle phoDbcSubject 0
+    Property Boolean pbDbcIntegrityOff False
+
+    Function DbcTable Returns String
+        Function_Return (psDbcFolder(Self) + "\UTINDEX")
+    End_Function
+
+    Procedure DbcRemoveFiles
+        String[] asExtensions
+        String sFolder sFile
+        Integer iItem
+
+        Get psDbcFolder to sFolder
+        Move (StrSplitToArray("DAT;HDR;TAG;VLD;FD;K1;K2;K3;K4;BAD", ";")) to asExtensions
+        For iItem from 0 to (SizeOfArray(asExtensions) - 1)
+            Move (sFolder + "\UTINDEX." + asExtensions[iItem]) to sFile
+            If (vFilePathExists(sFile)) Begin
+                EraseFile sFile
+            End
+        Loop
+        If (vFolderExists(sFolder)) Begin
+            Remove_Directory sFolder
+        End
+    End_Procedure
+
+    // Makes the table, with two columns and an index for each number in aiIndexes.
+    Procedure DbcMakeTable Integer[] aiIndexes
+        Handle hTable
+        Integer iColumn iItem iIndex
+
+        Move 0 to hTable
+        Structure_Start hTable "DATAFLEX"
+        Set_Attribute DF_FILE_PHYSICAL_NAME of hTable to (DbcTable(Self))
+        For iItem from 1 to 2
+            Move 0 to iColumn
+            Create_Field hTable at iColumn
+            Set_Attribute DF_FIELD_NAME of hTable iColumn to ("COL" + String(iItem))
+            Set_Attribute DF_FIELD_TYPE of hTable iColumn to DF_ASCII
+            Set_Attribute DF_FIELD_LENGTH of hTable iColumn to 10
+        Loop
+        // Index 1 to the highest one, then the gaps: Create_Index gives the next free number, whatever it is asked for.
+        If (SizeOfArray(aiIndexes) > 0) Begin
+            For iItem from 1 to aiIndexes[SizeOfArray(aiIndexes) - 1]
+                Move iItem to iIndex
+                Create_Index hTable at iIndex
+                Set_Attribute DF_INDEX_NUMBER_SEGMENTS of hTable iIndex to 1
+                Set_Attribute DF_INDEX_SEGMENT_FIELD of hTable iIndex 1 to 1
+            Loop
+            For iItem from 1 to aiIndexes[SizeOfArray(aiIndexes) - 1]
+                If (SearchArray(iItem, aiIndexes) = -1) Begin
+                    Delete_Index hTable iItem
+                End
+            Loop
+        End
+        If (pbDbcIntegrityOff(Self)) Begin
+            Set_Attribute DF_FILE_INTEGRITY_CHECK of hTable to False
+        End
+        Structure_End hTable DF_STRUCTEND_OPT_NONE "."
+    End_Procedure
+
+    Procedure Setup
+        String sFolder
+        Handle ho
+
+        Get vGetTempPath to sFolder
+        Get vFolderFormat sFolder to sFolder
+        Set psDbcFolder to (sFolder + "RDCDatabaseClassTest")
+        Send DbcRemoveFiles
+        Make_Directory (psDbcFolder(Self))
+
+        Set pbDbcIntegrityOff to False
+        Set phoDbcOldGlobal to ghoDatabaseFunctions
+        Get Create (RefClass(cDatabaseFunctions)) to ho
+        Set phoDbcSubject to ho
+    End_Procedure
+
+    Procedure TearDown
+        Boolean bOpen
+
+        Get_Attribute DF_FILE_OPENED of DBC_TEST_TABLE to bOpen
+        If (bOpen) Begin
+            Close DBC_TEST_TABLE
+        End
+        Send Destroy of (phoDbcSubject(Self))
+        Move (phoDbcOldGlobal(Self)) to ghoDatabaseFunctions
+        Send DbcRemoveFiles
+    End_Procedure
+
+    // *** IndexString ***
+
+    Function DbcIndexString Integer[] aiIndexes Returns String
+        String sResult
+
+        Send DbcMakeTable aiIndexes
+        Open (DbcTable(Self)) as DBC_TEST_TABLE
+        Get IndexString of (phoDbcSubject(Self)) DBC_TEST_TABLE to sResult
+        Close DBC_TEST_TABLE
+        Function_Return sResult
+    End_Function
+
+    { Published = True }
+    Procedure Test_IndexString_No_Index
+        Integer[] aiIndexes
+        String sResult
+        Get DbcIndexString aiIndexes to sResult
+        Send AssertSAreEqual "" sResult "Nothing to sort."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_IndexString_One_Index
+        Integer[] aiIndexes
+        String sResult
+        Move 1 to aiIndexes[0]
+        Get DbcIndexString aiIndexes to sResult
+        Send AssertSAreEqual "1" sResult "No space before or after it."
+    End_Procedure
+
+    // Index 2 does not exist: sorting it would be an error.
+    { Published = True }
+    Procedure Test_IndexString_Skips_A_Missing_Index
+        Integer[] aiIndexes
+        String sResult
+        Move 1 to aiIndexes[0]
+        Move 3 to aiIndexes[1]
+        Move 4 to aiIndexes[2]
+        Get DbcIndexString aiIndexes to sResult
+        Send AssertSAreEqual "1 3 4" sResult "The indexes there are, with a space between them."
+    End_Procedure
+
+    // *** RepairNeeded - of the table that is not open, by its name ***
+
+    Function DbcRepairNeeded Returns String
+        String sResult
+        Get RepairNeeded of (phoDbcSubject(Self)) 0 (DbcTable(Self)) to sResult
+        Function_Return sResult
+    End_Function
+
+    // Writes iValue over iCount bytes of the .DAT file, from byte iFrom (0 is the first).
+    Procedure DbcOverwrite Integer iFrom Integer iCount Integer iValue
+        UChar[] aBytes
+        Integer iChannel iByte
+        String sFile
+
+        Move (DbcTable(Self) + ".DAT") to sFile
+        Get Seq_New_Channel to iChannel
+        Direct_Input channel iChannel ("binary:" + sFile)
+        Read_Block channel iChannel aBytes -1
+        Close_Input channel iChannel
+        For iByte from iFrom to (iFrom + iCount - 1)
+            Move iValue to aBytes[iByte]
+        Loop
+        Direct_Output channel iChannel ("binary:" + sFile)
+        Write channel iChannel aBytes
+        Close_Output channel iChannel
+        Send Seq_Release_Channel iChannel
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_RepairNeeded_None_For_A_Good_Table
+        Integer[] aiIndexes
+        String sResult
+        Send DbcMakeTable aiIndexes
+        Get DbcRepairNeeded to sResult
+        Send AssertSAreEqual "None" sResult "A new table - SubRepairAllFiles compares with this word."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_RepairNeeded_A_Damaged_First_Block
+        Integer[] aiIndexes
+        String sResult
+        Send DbcMakeTable aiIndexes
+        Send DbcOverwrite 0 4 255
+        Get DbcRepairNeeded to sResult
+        Send AssertSAreEqual "Bad Block 0" sResult "The first four bytes of the .DAT file are wrong."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_RepairNeeded_A_Damaged_Header
+        Integer[] aiIndexes
+        String sResult
+        Send DbcMakeTable aiIndexes
+        Send DbcOverwrite 20 4 7
+        Get DbcRepairNeeded to sResult
+        Send AssertSAreEqual "Bad Header" sResult "Four bytes further on in the header are wrong."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_RepairNeeded_A_Table_Without_Integrity_Checking
+        Integer[] aiIndexes
+        String sResult
+        Set pbDbcIntegrityOff to True
+        Send DbcMakeTable aiIndexes
+        Get DbcRepairNeeded to sResult
+        Send AssertSAreEqual "Header Integrity Turned Off" sResult "The table was made with DF_FILE_INTEGRITY_CHECK off."
+    End_Procedure
+
+    // There is no table: the driver reports that too, with error 4265 (unable to open file).
+    { Published = True }
+    Procedure Test_RepairNeeded_No_Such_Table
+        String sResult
+        Send ExpectError 4265
+        Get DbcRepairNeeded to sResult
+        Send UnExpectError 4265
+        Send AssertSAreEqual "Header Unreadable" sResult "No header could be read."
+    End_Procedure
+
+End_Object
+
+Object oDataBaseFunctionsClass_Names_Tests is a cTestFixture
+    Set psTestFixtureName to "cDatabaseFunctions - alias and SQL tables, by their names in the filelist"
+
+    // A number in the filelist whose names the tests set. There is no such table, and none is opened.
+    Define FLN_TEST_TABLE for 247
+
+    Property String psFlnFolder ""
+    Property String psFlnOldList ""
+    Property Boolean pbFlnIsCopy False
+    Property Handle phoFlnOldGlobal 0
+    Property Handle phoFlnSubject 0
+
+    Procedure FlnRemoveFiles
+        String sFolder
+
+        Get psFlnFolder to sFolder
+        If (vFilePathExists(sFolder + "\filelist.cfg")) Begin
+            EraseFile (sFolder + "\filelist.cfg")
+        End
+        If (vFolderExists(sFolder)) Begin
+            Remove_Directory sFolder
+        End
+    End_Procedure
+
+    // The class makes itself the program's ghoDatabaseFunctions as it is created: that is put back.
+    Procedure Setup
+        String sFolder sOldList sCopy sNow
+        Handle ho
+
+        Get vGetTempPath to sFolder
+        Get vFolderFormat sFolder to sFolder
+        Set psFlnFolder to (sFolder + "RDCTableNamesTest")
+        Send FlnRemoveFiles
+        Make_Directory (psFlnFolder(Self))
+
+        Set phoFlnOldGlobal to ghoDatabaseFunctions
+        Get Create (RefClass(cDatabaseFunctions)) to ho
+        Set phoFlnSubject to ho
+
+        Set pbFlnIsCopy to False
+        Get_Attribute DF_FILELIST_NAME to sOldList
+        Set psFlnOldList to sOldList
+        Move (psFlnFolder(Self) + "\filelist.cfg") to sCopy
+        CopyFile sOldList to sCopy
+        If (vFilePathExists(sCopy)) Begin
+            Set_Attribute DF_FILELIST_NAME to sCopy
+            Get_Attribute DF_FILELIST_NAME to sNow
+            Set pbFlnIsCopy to (Lowercase(sNow) = Lowercase(sCopy))
+        End
+    End_Procedure
+
+    Procedure TearDown
+        String sOldList
+
+        Get psFlnOldList to sOldList
+        Set_Attribute DF_FILELIST_NAME to sOldList
+        Send Destroy of (phoFlnSubject(Self))
+        Move (phoFlnOldGlobal(Self)) to ghoDatabaseFunctions
+        Send FlnRemoveFiles
+    End_Procedure
+
+    // Gives the table its names, in the copy. False, with a failed assert, when there is no copy: nothing is written then.
+    Function FlnSetNames String sRootName String sLogicalName Returns Boolean
+        If (not(pbFlnIsCopy(Self))) Begin
+            Send Assert False "The test has no filelist of its own, so the method was not tried."
+            Function_Return False
+        End
+        Set_Attribute DF_FILE_ROOT_NAME of FLN_TEST_TABLE to sRootName
+        Set_Attribute DF_FILE_LOGICAL_NAME of FLN_TEST_TABLE to sLogicalName
+        Function_Return True
+    End_Function
+
+    Procedure AssertIsAlias String sRootName String sLogicalName Boolean bExpected String sWhy
+        Boolean bResult
+
+        If (FlnSetNames(Self, sRootName, sLogicalName)) Begin
+            Move (not(bExpected)) to bResult
+            Get IsAlias of (phoFlnSubject(Self)) FLN_TEST_TABLE to bResult
+            Send AssertIAreEqual bExpected bResult (sRootName * "as" * sLogicalName + ":" * sWhy)
+        End
+    End_Procedure
+
+    Procedure AssertIsSQLTable String sRootName Boolean bExpected String sWhy
+        Boolean bResult
+
+        If (FlnSetNames(Self, sRootName, "Customer")) Begin
+            Move (not(bExpected)) to bResult
+            Get IsSQLTable of (phoFlnSubject(Self)) FLN_TEST_TABLE to bResult
+            Send AssertIAreEqual bExpected bResult (sRootName + ":" * sWhy)
+        End
+    End_Procedure
+
+    // *** IsAlias ***
+
+    { Published = True }
+    Procedure Test_IsAlias_The_Same_Name_Is_No_Alias
+        Send AssertIsAlias "CUSTOMER" "Customer" False "the case does not count."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_IsAlias_Another_Name_Is_An_Alias
+        Send AssertIsAlias "Customer" "CustomerParent" True "a second name for the table."
+    End_Procedure
+
+    // What a table of an SQL database has around its name does not make it an alias.
+    { Published = True }
+    Procedure Test_IsAlias_An_SQL_Table_Under_Its_Own_Name
+        Send AssertIsAlias "Customer.int" "Customer" False "the .int is not a part of the name."
+        Send AssertIsAlias "MSSQLDRV:Customer" "Customer" False "neither is the driver."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_IsAlias_An_SQL_Table_Under_Another_Name
+        Send AssertIsAlias "Customer.int" "CustomerParent" True "a second name for the table."
+    End_Procedure
+
+    // *** IsSQLTable ***
+
+    { Published = True }
+    Procedure Test_IsSQLTable_With_An_Int_File
+        Send AssertIsSQLTable "Customer.int" True "the .int says that it is in an SQL database."
+        Send AssertIsSQLTable "CUSTOMER.INT" True "in capitals too."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_IsSQLTable_A_DataFlex_Table
+        Send AssertIsSQLTable "Customer" False "a table of the embedded database."
+        Send AssertIsSQLTable "Printint" False "the letters without the point do not count."
+    End_Procedure
+
+End_Object
+
+// Notes the steps of RepairAll. The real ones repair the tables of the live filelist and show a message box.
+Class cRpaTestFunctions is a cDatabaseFunctions
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property String psRpaLog ""
+    End_Procedure
+
+    // "1,2/3": the masters, then the aliases.
+    Function RpaTables Integer[] aiMaster Integer[] aiAlias Returns String
+        Function_Return (StrJoinFromArray(aiMaster, ",") + "/" + StrJoinFromArray(aiAlias, ","))
+    End_Function
+
+    Procedure RpaNote String sStep
+        Set psRpaLog to (psRpaLog(Self) + "[" + sStep + "]")
+    End_Procedure
+
+    Procedure OnSetAllMasterAndAlias
+        Send RpaNote "set"
+    End_Procedure
+
+    Function AllMasterAndAliasFiles Integer[] ByRef aiFileIsMaster Returns Integer[]
+        Integer[] aiFileIsAlias
+
+        Send RpaNote "list"
+        Move 11 to aiFileIsMaster[0]
+        Move 12 to aiFileIsMaster[1]
+        Move 21 to aiFileIsAlias[0]
+        Function_Return aiFileIsAlias
+    End_Function
+
+    Procedure SubRepairAllFiles Integer[] aiFileIsMaster Integer[] aiFileIsAlias
+        Send RpaNote ("repair" * RpaTables(Self, aiFileIsMaster, aiFileIsAlias))
+    End_Procedure
+
+    Procedure DoOpenAllFiles Integer[] aiFileIsMaster Integer[] aiFileIsAlias
+        Send RpaNote ("open" * RpaTables(Self, aiFileIsMaster, aiFileIsAlias))
+    End_Procedure
+End_Class
+
+Object oDataBaseFunctionsClass_RepairAll_Tests is a cTestFixture
+    Set psTestFixtureName to "cDatabaseFunctions - the steps of RepairAll"
+
+    // The masters and the aliases are asked for before the tables are closed, and set again as they are opened: a closed
+    // table does not know. So both lists have to reach the last step.
+    { Published = True }
+    Procedure Test_RepairAll_Its_Steps_In_Order
+        Handle hoOldGlobal hoSubject
+        String sLog
+
+        Move ghoDatabaseFunctions to hoOldGlobal
+        Get Create (RefClass(cRpaTestFunctions)) to hoSubject
+        Send RepairAll of hoSubject
+        Get psRpaLog of hoSubject to sLog
+        Send Destroy of hoSubject
+        Move hoOldGlobal to ghoDatabaseFunctions
+        Send AssertSAreEqual "[set][list][repair 11,12/21][open 11,12/21]" sLog "Masters, then a slash, then aliases."
+    End_Procedure
+
+End_Object
+
+Class cEvsTestErrors is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Boolean pbVerboseState False
+    End_Procedure
+End_Class
+
+Object oDataBaseFunctionsClass_MoreTests4 is a cTestFixture
+    Set psTestFixtureName to "cDatabaseFunctions - the verbose state of the error object"
+
+    Property Handle phoEvsSubject 0
+    Property Handle phoEvsErrors 0
+    Property Handle phoEvsOldGlobal 0
+
+    // Creating the class makes it the program's ghoDatabaseFunctions: that is put back.
+    Procedure Setup
+        Handle ho
+
+        Set phoEvsOldGlobal to ghoDatabaseFunctions
+        Get Create (RefClass(cDatabaseFunctions)) to ho
+        Set phoEvsSubject to ho
+        Get Create (RefClass(cEvsTestErrors)) to ho
+        Set phoEvsErrors to ho
+    End_Procedure
+
+    Procedure TearDown
+        Send Destroy of (phoEvsSubject(Self))
+        Send Destroy of (phoEvsErrors(Self))
+        Move (phoEvsOldGlobal(Self)) to ghoDatabaseFunctions
+    End_Procedure
+
+    Function EvsRead Returns Boolean
+        Integer iOldErrors
+        Boolean bVerbose
+
+        Move Error_Object_Id to iOldErrors
+        Move (phoEvsErrors(Self)) to Error_Object_Id
+        Get ErrorObjectVerboseState of (phoEvsSubject(Self)) to bVerbose
+        Move iOldErrors to Error_Object_Id
+        Function_Return bVerbose
+    End_Function
+
+    Procedure EvsWrite Boolean bVerbose
+        Integer iOldErrors
+
+        Move Error_Object_Id to iOldErrors
+        Move (phoEvsErrors(Self)) to Error_Object_Id
+        Set ErrorObjectVerboseState of (phoEvsSubject(Self)) to bVerbose
+        Move iOldErrors to Error_Object_Id
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ErrorObjectVerboseState_Reads_The_Error_Object
+        Boolean bResult
+
+        Set pbVerboseState of (phoEvsErrors(Self)) to True
+        Get EvsRead to bResult
+        Send Assert bResult "On in the error object."
+        Set pbVerboseState of (phoEvsErrors(Self)) to False
+        Get EvsRead to bResult
+        Send Assert (not(bResult)) "Off in the error object."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ErrorObjectVerboseState_Sets_The_Error_Object
+        Send EvsWrite True
+        Send Assert (pbVerboseState(phoEvsErrors(Self))) "Turned on."
+        Send EvsWrite False
+        Send Assert (not(pbVerboseState(phoEvsErrors(Self)))) "Turned off again."
+    End_Procedure
+
+End_Object
+
+Object oDataBaseFunctionsClass_MoreTests3 is a cTestFixture
+    Set psTestFixtureName to "cDatabaseFunctions - the table name in a root name"
+
+    Property Handle phoTnoOldGlobal 0
+    Property Handle phoTnoSubject 0
+
+    // The class makes itself the program's ghoDatabaseFunctions as it is created.
+    Procedure Setup
+        Handle ho
+        Set phoTnoOldGlobal to ghoDatabaseFunctions
+        Get Create (RefClass(cDatabaseFunctions)) to ho
+        Set phoTnoSubject to ho
+    End_Procedure
+
+    Procedure TearDown
+        Send Destroy of (phoTnoSubject(Self))
+        Move (phoTnoOldGlobal(Self)) to ghoDatabaseFunctions
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_TableNameOnly_A_Plain_Name_Stays
+        String sResult
+        Get _TableNameOnly of (phoTnoSubject(Self)) "Customer" to sResult
+        Send AssertSAreEqual "Customer" sResult "Nothing to take off."
+        Get _TableNameOnly of (phoTnoSubject(Self)) "" to sResult
+        Send AssertSAreEqual "" sResult "No name."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_TableNameOnly_Without_The_Driver
+        String sResult
+        Get _TableNameOnly of (phoTnoSubject(Self)) "MSSQLDRV:Customer" to sResult
+        Send AssertSAreEqual "Customer" sResult "What comes after the colon."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_TableNameOnly_Without_The_Int
+        String sResult
+        Get _TableNameOnly of (phoTnoSubject(Self)) "Customer.int" to sResult
+        Send AssertSAreEqual "Customer" sResult "What comes before the .int."
+        Get _TableNameOnly of (phoTnoSubject(Self)) "CUSTOMER.INT" to sResult
+        Send AssertSAreEqual "CUSTOMER" sResult "In capitals too, and the name keeps its own."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_TableNameOnly_Without_Either
+        String sResult
+        Get _TableNameOnly of (phoTnoSubject(Self)) "MSSQLDRV:Customer.int" to sResult
+        Send AssertSAreEqual "Customer" sResult "The driver and the .int are both gone."
+    End_Procedure
+
+End_Object
+
+Object oDataBaseFunctionsClass_MoreTests2 is a cTestFixture
+    Set psTestFixtureName to "cDatabaseFunctions - CheckCollatingSequence"
+
+    // A file number that is not open while a test runs. Column 1 is a number with index 1, column 2 a name with index 2.
+    Define CCS_TEST_TABLE for 248
+
+    Property String psCcsFolder ""
+    Property Handle phoCcsOldGlobal 0
+    Property Handle phoCcsSubject 0
+
+    Function CcsTable Returns String
+        Function_Return (psCcsFolder(Self) + "\UTCOLLAT")
+    End_Function
+
+    Function CcsIsOpen Returns Boolean
+        Boolean bOpen
+        Get_Attribute DF_FILE_OPENED of CCS_TEST_TABLE to bOpen
+        Function_Return bOpen
+    End_Function
+
+    Procedure CcsRemoveFiles
+        String[] asFiles
+        String sFolder sFile
+        Integer iItem
+
+        Get psCcsFolder to sFolder
+        Move (StrSplitToArray("UTCOLLAT.DAT;UTCOLLAT.HDR;UTCOLLAT.TAG;UTCOLLAT.VLD;UTCOLLAT.FD;UTCOLLAT.K1;UTCOLLAT.K2;filelist.cfg", ";")) to asFiles
+        For iItem from 0 to (SizeOfArray(asFiles) - 1)
+            Move (sFolder + "\" + asFiles[iItem]) to sFile
+            If (vFilePathExists(sFile)) Begin
+                EraseFile sFile
+            End
+        Loop
+        If (vFolderExists(sFolder)) Begin
+            Remove_Directory sFolder
+        End
+    End_Procedure
+
+    Procedure CcsMakeTable
+        Handle hTable
+        Integer iColumn iIndex
+
+        Move 0 to hTable
+        Structure_Start hTable "DATAFLEX"
+        Set_Attribute DF_FILE_PHYSICAL_NAME of hTable to (CcsTable(Self))
+        Move 0 to iColumn
+        Create_Field hTable at iColumn
+        Set_Attribute DF_FIELD_NAME of hTable iColumn to "ID"
+        Set_Attribute DF_FIELD_TYPE of hTable iColumn to DF_BCD
+        Set_Attribute DF_FIELD_LENGTH of hTable iColumn to 6
+        Move 0 to iColumn
+        Create_Field hTable at iColumn
+        Set_Attribute DF_FIELD_NAME of hTable iColumn to "NAME"
+        Set_Attribute DF_FIELD_TYPE of hTable iColumn to DF_ASCII
+        Set_Attribute DF_FIELD_LENGTH of hTable iColumn to 30
+        For iColumn from 1 to 2
+            Move iColumn to iIndex
+            Create_Index hTable at iIndex
+            Set_Attribute DF_INDEX_NUMBER_SEGMENTS of hTable iIndex to 1
+            Set_Attribute DF_INDEX_SEGMENT_FIELD of hTable iIndex 1 to iColumn
+            Set_Attribute DF_FIELD_INDEX of hTable iColumn to iIndex
+        Loop
+        Structure_End hTable DF_STRUCTEND_OPT_NONE "."
+    End_Procedure
+
+    // Makes the table and leaves it open, with a record for each name in sNames; there is a ; between them.
+    Procedure CcsOpenWith String sNames
+        String[] asNames
+        Integer iItem
+
+        Send CcsMakeTable
+        Open (CcsTable(Self)) as CCS_TEST_TABLE
+        If (sNames <> "") Begin
+            Move (StrSplitToArray(sNames, ";")) to asNames
+        End
+        For iItem from 0 to (SizeOfArray(asNames) - 1)
+            Lock
+            Clear CCS_TEST_TABLE
+            Set_Field_Value CCS_TEST_TABLE 1 to (iItem + 1)
+            Set_Field_Value CCS_TEST_TABLE 2 to asNames[iItem]
+            SaveRecord CCS_TEST_TABLE
+            Unlock
+        Loop
+    End_Procedure
+
+    // False, with a failed assert, when the table does not have iRecords records or its last one cannot be found: the
+    // method would then show its message box, and the run would wait for a click.
+    Function CcsReady Integer iRecords Integer iField Returns Boolean
+        Integer iUsed
+        Boolean bOk
+
+        If (CcsIsOpen(Self)) Begin
+            Get_Attribute DF_FILE_RECORDS_USED of CCS_TEST_TABLE to iUsed
+            Move (iUsed = iRecords) to bOk
+            If (bOk and iRecords > 0) Begin
+                Clear CCS_TEST_TABLE
+                Fill_Field CCS_TEST_TABLE iField with DF_HIGH
+                Vfind CCS_TEST_TABLE iField LE
+                If (Found) Begin
+                    Vfind CCS_TEST_TABLE iField EQ
+                End
+                Move (Found) to bOk
+                Clear CCS_TEST_TABLE
+            End
+        End
+        If (not(bOk)) Begin
+            Send Assert False "The test's own table is not as it should be, so the method was not tried."
+        End
+        Function_Return bOk
+    End_Function
+
+    Procedure Setup
+        String sFolder
+        Handle ho
+
+        Get vGetTempPath to sFolder
+        Get vFolderFormat sFolder to sFolder
+        Set psCcsFolder to (sFolder + "RDCCollatingTest")
+        Send CcsRemoveFiles
+        Make_Directory (psCcsFolder(Self))
+
+        Set phoCcsOldGlobal to ghoDatabaseFunctions
+        Get Create (RefClass(cDatabaseFunctions)) to ho
+        Set phoCcsSubject to ho
+    End_Procedure
+
+    Procedure TearDown
+        If (CcsIsOpen(Self)) Begin
+            Close CCS_TEST_TABLE
+        End
+        Send Destroy of (phoCcsSubject(Self))
+        Move (phoCcsOldGlobal(Self)) to ghoDatabaseFunctions
+        Send CcsRemoveFiles
+    End_Procedure
+
+    // Nothing to find in it, so nothing is wrong: it returns before the search, and before it closes the table.
+    { Published = True }
+    Procedure Test_CheckCollatingSequence_An_Empty_Table_Is_Not_Searched
+        Send CcsOpenWith ""
+        If (CcsReady(Self, 0, 2)) Begin
+            Send CheckCollatingSequence of (phoCcsSubject(Self)) CCS_TEST_TABLE 2
+            Send Assert (CcsIsOpen(Self)) "The table is still open."
+        End
+    End_Procedure
+
+    // The last name of the index is neither the first nor the last record saved. The table is closed after the search.
+    { Published = True }
+    Procedure Test_CheckCollatingSequence_Finds_The_Last_Name_And_Closes
+        Send CcsOpenWith "Smith;adams;Young;Jones"
+        If (CcsReady(Self, 4, 2)) Begin
+            Send CheckCollatingSequence of (phoCcsSubject(Self)) CCS_TEST_TABLE 2
+            Send AssertFalse (CcsIsOpen(Self)) "The table was checked, and closed."
+            Send Assert (Found) "The last record was found again."
+        End
+    End_Procedure
+
+    // One record is the least there can be to search for.
+    { Published = True }
+    Procedure Test_CheckCollatingSequence_One_Record_On_A_Number
+        Send CcsOpenWith "Smith"
+        If (CcsReady(Self, 1, 1)) Begin
+            Send CheckCollatingSequence of (phoCcsSubject(Self)) CCS_TEST_TABLE 1
+            Send AssertFalse (CcsIsOpen(Self)) "The table was checked, and closed."
+            Send Assert (Found) "The record was found again."
+        End
+    End_Procedure
+
+    // As a program calls it in OnWorkspaceOpened: the table is in the filelist, and is not open yet. The method opens it. It is
+    // empty, so it stays open, and that shows.
+    { Published = True }
+    Procedure Test_CheckCollatingSequence_Opens_A_Table_That_Is_Not_Open
+        String sOldList sOldPath sCopy sNow
+        Boolean bOpenBefore bOpenAfter bIsCopy
+
+        Send CcsMakeTable
+        Get_Attribute DF_FILELIST_NAME to sOldList
+        Get_Attribute DF_OPEN_PATH to sOldPath
+        Move (psCcsFolder(Self) + "\filelist.cfg") to sCopy
+        CopyFile sOldList to sCopy
+        If (vFilePathExists(sCopy)) Begin
+            Set_Attribute DF_FILELIST_NAME to sCopy
+            Get_Attribute DF_FILELIST_NAME to sNow
+            Move (Lowercase(sNow) = Lowercase(sCopy)) to bIsCopy
+        End
+        // Not a word to the filelist unless it is the copy.
+        If (bIsCopy) Begin
+            Set_Attribute DF_FILE_ROOT_NAME of CCS_TEST_TABLE to "UTCOLLAT"
+            Set_Attribute DF_FILE_LOGICAL_NAME of CCS_TEST_TABLE to "UTCollat"
+            Set_Attribute DF_OPEN_PATH to (psCcsFolder(Self) + ";" + sOldPath)
+            Move (CcsIsOpen(Self)) to bOpenBefore
+            Send CheckCollatingSequence of (phoCcsSubject(Self)) CCS_TEST_TABLE 2
+            Move (CcsIsOpen(Self)) to bOpenAfter
+            If (bOpenAfter) Begin
+                Close CCS_TEST_TABLE
+            End
+            Set_Attribute DF_OPEN_PATH to sOldPath
+        End
+        Set_Attribute DF_FILELIST_NAME to sOldList
+        Send Assert bIsCopy "The test has a filelist of its own."
+        Send AssertFalse bOpenBefore "The table is not open before the call."
+        Send Assert bOpenAfter "The method opened it."
+    End_Procedure
+
+End_Object
+
+Class cDbCallbackPanel is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property String psTold ""
+    End_Procedure
+
+    Procedure Update_StatusPanel String sText
+        Set psTold to (psTold(Self) + "[text " + sText + "]")
+    End_Procedure
+
+    Procedure UpdateStatusBar
+        Set psTold to (psTold(Self) + "[bar " + String(num_arguments) + "]")
+    End_Procedure
+End_Class
+
+Object oDataBaseFunctionsClass_MoreTests is a cTestFixture
+    Set psTestFixtureName to "cDatabaseFunctions - Callback"
+
+    Property Handle phoDbcbOldPanel 0
+    Property Handle phoDbcbOldGlobal 0
+    Property Handle phoDbcbPanel 0
+    Property Handle phoDbcbSubject 0
+
+    // Creating the subject makes it the program's ghoDatabaseFunctions: that one is put back too.
+    Procedure Setup
+        Handle ho
+
+        Set phoDbcbOldPanel to ghoStatusPanel
+        Set phoDbcbOldGlobal to ghoDatabaseFunctions
+        Get Create (RefClass(cDbCallbackPanel)) to ho
+        Set phoDbcbPanel to ho
+        Move ho to ghoStatusPanel
+        Get Create (RefClass(cDatabaseFunctions)) to ho
+        Set phoDbcbSubject to ho
+    End_Procedure
+
+    Procedure TearDown
+        Send Destroy of (phoDbcbSubject(Self))
+        Send Destroy of (phoDbcbPanel(Self))
+        Get phoDbcbOldPanel to ghoStatusPanel
+        Get phoDbcbOldGlobal to ghoDatabaseFunctions
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Callback_Shows_A_Text
+        Integer iStop
+
+        Move -1 to iStop
+        Get Callback of (phoDbcbSubject(Self)) "Copying Customer" DF_MESSAGE_TEXT to iStop
+        Send AssertSAreEqual "[text Copying Customer]" (psTold(phoDbcbPanel(Self))) "The text goes to the panel, and the bar stays."
+        Send AssertIAreEqual 0 iStop "0: go on. Anything else stops the copy or the sort."
+    End_Procedure
+
+    // Any other type is shown as well: a warning or an error is not lost.
+    { Published = True }
+    Procedure Test_Callback_Shows_A_Warning
+        Integer iStop
+
+        Move -1 to iStop
+        Get Callback of (phoDbcbSubject(Self)) "Record skipped" DF_MESSAGE_WARNING to iStop
+        Send AssertSAreEqual "[text Record skipped]" (psTold(phoDbcbPanel(Self))) "The text of the warning."
+        Send AssertIAreEqual 0 iStop "0: go on."
+    End_Procedure
+
+    // The message is a number then. It is not shown: the bar moves on by its own one step.
+    { Published = True }
+    Procedure Test_Callback_Moves_The_Bar_For_A_Progress_Value
+        Integer iStop
+
+        Move -1 to iStop
+        Get Callback of (phoDbcbSubject(Self)) "40" DF_MESSAGE_PROGRESS_VALUE to iStop
+        Send AssertSAreEqual "[bar 0]" (psTold(phoDbcbPanel(Self))) "UpdateStatusBar without a number, and no text."
+        Send AssertIAreEqual 0 iStop "0: go on."
+    End_Procedure
+
+End_Object

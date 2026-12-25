@@ -1,0 +1,205 @@
+﻿// oRDCLogFile-Tests.pkg - cLogTextFile: LogEvent, which collects the events, and StopLogging, which writes them to the
+// file, above what is there.
+//
+// The log file is in the program folder of the application object: a stand-in for that names the temp folder.
+Use DFUnit\Fixturing\Fixture.pkg
+Use seq_chnl.pkg
+Use vWin32fh.pkg
+Use cRDCLogFile.pkg
+
+Class cLgfTestWorkspace is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property String psProgramPath ""
+    End_Procedure
+End_Class
+
+Class cLgfTestApplication is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Handle phoWorkspace 0
+    End_Procedure
+End_Class
+
+Object oRDCLogFile_Tests is a cTestFixture
+    Set psTestFixtureName to "cLogTextFile - events in a log file"
+
+    Property Handle phoLgfSavedLog 0
+    Property Handle phoLgfWorkspace 0
+    Property Handle phoLgfApplication 0
+    Property Handle phoLgfLog 0
+    Property String psLgfFile ""
+
+    Procedure LgfEraseFile
+        If (vFilePathExists(psLgfFile(Self))) Begin
+            EraseFile (psLgfFile(Self))
+        End
+    End_Procedure
+
+    Procedure Setup
+        String sFolder
+        Handle ho
+
+        Get vGetTempPath to sFolder
+        Get vFolderFormat sFolder to sFolder
+        Set psLgfFile to (sFolder + "RDCLogFileTest.txt")
+        Send LgfEraseFile
+
+        Get Create (RefClass(cLgfTestWorkspace)) to ho
+        Set psProgramPath of ho to sFolder
+        Set phoLgfWorkspace to ho
+        Get Create (RefClass(cLgfTestApplication)) to ho
+        Set phoWorkspace of ho to (phoLgfWorkspace(Self))
+        Set phoLgfApplication to ho
+
+        Set phoLgfSavedLog to ghoLogObject
+        Get Create (RefClass(cLogTextFile)) to ho
+        Set psLogFileName of ho to "RDCLogFileTest.txt"
+        Set pbLogAlarm of ho to True
+        Set phoLgfLog to ho
+    End_Procedure
+
+    Procedure TearDown
+        Send Destroy of (phoLgfLog(Self))
+        Move (phoLgfSavedLog(Self)) to ghoLogObject
+        Send Destroy of (phoLgfApplication(Self))
+        Send Destroy of (phoLgfWorkspace(Self))
+        Send LgfEraseFile
+    End_Procedure
+
+    // StopLogging, with the stand-in as the application object.
+    Procedure LgfStop
+        Handle hoSaved
+
+        Move ghoApplication to hoSaved
+        Move (phoLgfApplication(Self)) to ghoApplication
+        Send StopLogging of (phoLgfLog(Self))
+        Move hoSaved to ghoApplication
+    End_Procedure
+
+    Procedure LgfWrite String sText
+        Integer iCh
+
+        Get Seq_New_Channel to iCh
+        Direct_Output channel iCh ("Binary:" + psLgfFile(Self))
+        Write channel iCh sText
+        Close_Output channel iCh
+        Send Seq_Release_Channel iCh
+    End_Procedure
+
+    // Everything in the log file; "(no file)" when there is none.
+    Function LgfRead Returns String
+        Integer iCh iSize
+        String sText
+
+        If (vFilePathExists(psLgfFile(Self)) = False) Begin
+            Function_Return "(no file)"
+        End
+        Get Seq_New_Channel to iCh
+        Direct_Input channel iCh ("Binary:" + psLgfFile(Self))
+        Get_Channel_Size iCh to iSize
+        Read_Block channel iCh sText iSize
+        Close_Input channel iCh
+        Send Seq_Release_Channel iCh
+        Function_Return sText
+    End_Function
+
+    // The date and time now, down to the seconds: two digits after the last colon.
+    Function LgfNow Returns String
+        String sNow
+
+        Move (CurrentDateTime()) to sNow
+        Function_Return (Left(sNow, RightPos(":", sNow) + 2))
+    End_Function
+
+    // *** LogEvent ***
+
+    // The second may change while the event is logged, so the time before it and the time after it are both right.
+    { Published = True }
+    Procedure Test_LogEvent_Has_A_Time_Stamp
+        String sBefore sAfter sText
+
+        Get LgfNow to sBefore
+        Send LogEvent of (phoLgfLog(Self)) "Started"
+        Get LgfNow to sAfter
+        Get psLogOutputText of (phoLgfLog(Self)) to sText
+        If (sText <> (sAfter + "  Started")) Begin
+            Send AssertSAreEqual (sBefore + "  Started") sText "The date and time without milliseconds, two blanks, the text."
+        End
+        Else Begin
+            Send AssertSAreEqual (sAfter + "  Started") sText "The date and time without milliseconds, two blanks, the text."
+        End
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_LogEvent_One_Line_For_Each_Event
+        String sText sCRLF
+        Integer iPos
+
+        Move (Character(13) + Character(10)) to sCRLF
+        Send LogEvent of (phoLgfLog(Self)) "Started"
+        Send LogEvent of (phoLgfLog(Self)) "Ended"
+        Get psLogOutputText of (phoLgfLog(Self)) to sText
+        Move (Pos("  Started" + sCRLF, sText)) to iPos
+        Send Assert (iPos > 0) "The first event ends its line."
+        Send AssertSAreEqual "  Ended" (Right(sText, 7)) "The second one is last."
+        Send Assert (Pos(sCRLF, sText, iPos + 11) = 0) "Two lines, no more."
+        Send AssertSAreEqual "(no file)" (LgfRead(Self)) "Nothing is written before StopLogging."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_LogEvent_Nothing_When_Logging_Is_Off
+        Set pbLogAlarm of (phoLgfLog(Self)) to False
+        Send LogEvent of (phoLgfLog(Self)) "Started"
+        Send AssertSAreEqual "" (psLogOutputText(phoLgfLog(Self))) "pbLogAlarm is False: the event is not kept."
+    End_Procedure
+
+    // *** StopLogging ***
+
+    { Published = True }
+    Procedure Test_StopLogging_Writes_Above_What_Is_There
+        String sFile
+
+        Send LgfWrite "older events"
+        Set psLogOutputText of (phoLgfLog(Self)) to "newer events"
+        Send LgfStop
+        Get LgfRead to sFile
+        Send AssertSAreEqual ("newer events" + Character(13)) (Left(sFile, 13)) "The new events are at the top, on a line of their own."
+        Send AssertSAreEqual (Character(10) + "older events") (Right(sFile, 13)) "The older ones are still there, below them."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_StopLogging_Makes_The_File
+        String sFile
+
+        Set psLogOutputText of (phoLgfLog(Self)) to "first events"
+        Send LgfStop
+        Get LgfRead to sFile
+        Send AssertSAreEqual "first events" (Trim(Replaces(Character(10), Replaces(Character(13), sFile, ""), ""))) "There was no log file yet."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_StopLogging_Nothing_When_Logging_Is_Off
+        Send LgfWrite "older events"
+        Set psLogOutputText of (phoLgfLog(Self)) to "newer events"
+        Set pbLogAlarm of (phoLgfLog(Self)) to False
+        Send LgfStop
+        Send AssertSAreEqual "older events" (LgfRead(Self)) "pbLogAlarm is False: the file stays as it is."
+    End_Procedure
+
+    // The channel is given back: there are only ten.
+    { Published = True }
+    Procedure Test_StopLogging_Gives_Its_Channel_Back
+        Integer iBefore iAfter
+
+        Get Seq_New_Channel to iBefore
+        Send Seq_Release_Channel iBefore
+        Set psLogOutputText of (phoLgfLog(Self)) to "events"
+        Send LgfWrite "older events"
+        Send LgfStop
+        Get Seq_New_Channel to iAfter
+        Send Seq_Release_Channel iAfter
+        Send AssertIAreEqual iBefore iAfter "The next free channel is the same one."
+    End_Procedure
+
+End_Object

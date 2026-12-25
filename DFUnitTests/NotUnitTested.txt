@@ -1,0 +1,18 @@
+﻿// The methods no unit test can run, one a line: the name, then // and why. DFUnitTestBuilder leaves them off its lists.
+SubRepairAllFiles // ends with a message box, then starts the program again; repairs every table of the live filelist
+SubReindexAllFiles // ends with a message box, then starts the program again; sorts every table of the live filelist
+SubRestoreData // opens the folder dialog first, then deletes the data files and shows a message box
+SubBackupData // copies the live data into a Backup folder beside it, and ends with a message box
+DatabaseLogin // needs Crystal Reports, a report file and an SQL Server to log on to
+CaptureImage // copies what is on the real screen, and replaces what the user has on the Windows clipboard
+StartStatusPanel // ends by showing the status panel, a window; it is a method of an object, so no test can take that step out
+_TestDllPresent // not compiled on DataFlex 26: it is inside #IFNDEF get_Base64Encode, and the runtime has Base64Encode built in
+CJBrowseForFolder // shows a message box and returns nothing, as UseSigClasses is not defined here; with it defined, opens the folder dialog
+RDCRevealInExplorer // opens a window of Windows Explorer; for a path that is missing or empty it does nothing at all that a test could check
+IsFolderSelected // opens the folder dialog and waits for the user; what SelectFolder makes of its answer is tested
+TakeSnapshot // copies the real screen through CaptureImage, and replaces what the user has on the Windows clipboard
+RDCOpenHelpPage // opens the page in the web browser; for a path that is missing, or is no page, it does nothing at all that a test could check
+IsChecked // reads the grid that has the focus, and a test has no window to give it to
+RunReport // runs a Crystal report into its viewer window, or shows a message box when Crystal Reports is not installed
+StartWorkingMessage // pops up the Information panel, a window
+ZeroString // not compiled on DataFlex 26: it is inside #IF (!@ < 191), and the runtime has ZeroString built in

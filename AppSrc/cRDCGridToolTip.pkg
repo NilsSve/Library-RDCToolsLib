@@ -116,7 +116,7 @@ Function RDCWrapToolTipText Global String sText Integer iChars Returns String
                     Move sWord to sLine
                 End
                 Else If ((Length(sLine) + 1 + Length(sWord)) > iChars) Begin
-                    If (sOut = "") ;
+                    If (sOut = "" and i = 0) ;
                         Move sLine to sOut
                     Else ;
                         Move (sOut + C_NewLine + sLine) to sOut
@@ -127,7 +127,7 @@ Function RDCWrapToolTipText Global String sText Integer iChars Returns String
                 End
             End
         Loop
-        If (sOut = "") ;
+        If (sOut = "" and i = 0) ;
             Move sLine to sOut
         Else ;
             Move (sOut + C_NewLine + sLine) to sOut

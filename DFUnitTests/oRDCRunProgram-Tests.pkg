@@ -1,0 +1,106 @@
+﻿// oRDCRunProgram-Tests.pkg - RDCRunProgram's RDCSelectInFolder: a file the Windows shell cannot find.
+// A file it does find opens a window of Windows Explorer, so that way through it is not tested.
+Use DFUnit\Fixturing\Fixture.pkg
+Use vWin32fh.pkg
+Use RDCRunProgram.pkg
+Use seq_chnl.pkg
+
+Object oRDCRunProgram_Tests is a cTestFixture
+    Set psTestFixtureName to "RDCRunProgram - selecting a file that is not there"
+
+    // A file in a folder that is not there either: the shell has no item for it, and the function returns before it
+    // asks Explorer for anything.
+    { Published = True }
+    Procedure Test_RDCSelectInFolder_A_Missing_File_Is_Refused
+        String sFolder
+        Boolean bResult
+
+        Get vGetTempPath to sFolder
+        Get vFolderFormat sFolder to sFolder
+        Move True to bResult
+        Get RDCSelectInFolder (sFolder + "RDCNoSuchFolder\RDCNoSuchFile.txt") to bResult
+        Send AssertFalse bResult "There is nothing to select, so the caller is told it failed."
+    End_Procedure
+
+End_Object
+
+Object oRDCRunProgram_OpenUrl_Tests is a cTestFixture
+    Set psTestFixtureName to "RDCRunProgram - RDCOpenUrl refuses what is no web address"
+
+    // A batch file that leaves a second file behind when it runs.
+    Function OurFile String sExtension Returns String
+        String sFolder
+
+        Get vGetTempPath to sFolder
+        Get vFolderFormat sFolder to sFolder
+        Function_Return (sFolder + "RDCOpenUrlTest." + sExtension)
+    End_Function
+
+    Procedure OurErase String sExtension
+        If (vFilePathExists(OurFile(Self, sExtension))) Begin
+            EraseFile (OurFile(Self, sExtension))
+        End
+    End_Procedure
+
+    Procedure Setup
+        Integer iCh
+
+        Send OurErase "cmd"
+        Send OurErase "ran"
+        Get Seq_New_Channel to iCh
+        Direct_Output channel iCh (OurFile(Self, "cmd"))
+        Writeln channel iCh '@echo ran> "%~dpn0.ran"'
+        Close_Output channel iCh
+        Send Seq_Release_Channel iCh
+    End_Procedure
+
+    Procedure TearDown
+        Send OurErase "cmd"
+        Send OurErase "ran"
+    End_Procedure
+
+    // Whether the batch file has run. It gets up to iSeconds for it: Sleep takes whole seconds only.
+    Function OurHasRun Integer iSeconds Returns Boolean
+        Integer iWait
+        Boolean bRan
+
+        Move (vFilePathExists(OurFile(Self, "ran"))) to bRan
+        While (not(bRan) and iWait < iSeconds)
+            Sleep 1
+            Increment iWait
+            Move (vFilePathExists(OurFile(Self, "ran"))) to bRan
+        Loop
+        Function_Return bRan
+    End_Function
+
+    // The shell would run the batch file: the test has it do that first, without a window. RDCOpenUrl must not.
+    { Published = True }
+    Procedure Test_RDCOpenUrl_Does_Not_Run_A_Program
+        Boolean bShellRunsIt bRan
+
+        Send RDCRunProgramWait (OurFile(Self, "cmd")) ""
+        Get OurHasRun 5 to bShellRunsIt
+        Send OurErase "ran"
+        Send RDCOpenUrl (OurFile(Self, "cmd"))
+        Get OurHasRun 2 to bRan
+        Send Assert bShellRunsIt "The shell itself runs the file."
+        Send AssertFalse bRan "RDCOpenUrl did not hand it to the shell."
+    End_Procedure
+
+    // file:// is an address too, and the shell opens what it names.
+    { Published = True }
+    Procedure Test_RDCOpenUrl_Does_Not_Open_A_File_Address
+        String sAddress
+        Boolean bShellRunsIt bRan
+
+        Move ("file:///" + Replaces("\", OurFile(Self, "cmd"), "/")) to sAddress
+        Send RDCRunProgramWait sAddress ""
+        Get OurHasRun 5 to bShellRunsIt
+        Send OurErase "ran"
+        Send RDCOpenUrl sAddress
+        Get OurHasRun 2 to bRan
+        Send Assert bShellRunsIt "The shell itself runs the file."
+        Send AssertFalse bRan "RDCOpenUrl did not hand it to the shell."
+    End_Procedure
+
+End_Object

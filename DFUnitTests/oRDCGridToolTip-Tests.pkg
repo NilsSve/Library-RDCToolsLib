@@ -1,0 +1,250 @@
+// oRDCGridToolTip-Tests.pkg - RDCWrapToolTipText, which breaks a tooltip text into lines, and C_NewLine, which
+// VdfBase.pkg has from DataFlex 20 and cRDCGridToolTip.pkg defines where it is missing.
+
+Use DFUnit\Fixturing\Fixture.pkg
+Use cRDCGridToolTip.pkg
+
+Object oRDCGridToolTip_Tests is a cTestFixture
+    Set psTestFixtureName to "cRDCGridToolTip - wrapping a tooltip text"
+
+    { Published=True }
+    Procedure Test_C_NewLine_Is_Carriage_Return_And_Line_Feed
+        String sNewLine
+
+        Move C_NewLine to sNewLine
+        Send AssertIAreEqual 2  (Length(sNewLine))          "Two characters."
+        Send AssertIAreEqual 13 (Ascii(Left(sNewLine, 1)))  "The first is a carriage return."
+        Send AssertIAreEqual 10 (Ascii(Right(sNewLine, 1))) "The second is a line feed."
+    End_Procedure
+
+    { Published=True }
+    Procedure Test_Wrap_Breaks_Between_Words
+        String sWrapped
+
+        Get RDCWrapToolTipText "aaaa bbbb cccc dddd" 10 to sWrapped
+        Send AssertSAreEqual ("aaaa bbbb" + C_NewLine + "cccc dddd") sWrapped "Two words fit in ten characters, a third does not."
+    End_Procedure
+
+    { Published=True }
+    Procedure Test_Wrap_Leaves_A_Long_Word_Whole
+        String sWrapped
+
+        Get RDCWrapToolTipText "short averyveryverylongword end" 10 to sWrapped
+        Send AssertSAreEqual ("short" + C_NewLine + "averyveryverylongword" + C_NewLine + "end") sWrapped "A word longer than the width gets a line of its own."
+    End_Procedure
+
+    { Published=True }
+    Procedure Test_Wrap_Keeps_The_Line_Breaks_Of_The_Text
+        String sWrapped
+
+        Get RDCWrapToolTipText ("first" + C_NewLine + "second") 20 to sWrapped
+        Send AssertSAreEqual ("first" + C_NewLine + "second") sWrapped "A line break in the text stays."
+        Get RDCWrapToolTipText "first\nsecond" 20 to sWrapped
+        Send AssertSAreEqual ("first" + C_NewLine + "second") sWrapped "The written-out \n of a stored help text becomes a line break."
+    End_Procedure
+
+    { Published=True }
+    Procedure Test_Wrap_Leaves_What_It_Cannot_Wrap
+        String sWrapped
+
+        Get RDCWrapToolTipText "" 50 to sWrapped
+        Send AssertSAreEqual "" sWrapped "Nothing in, nothing out."
+        Get RDCWrapToolTipText "one two three four five" 5 to sWrapped
+        Send AssertSAreEqual "one two three four five" sWrapped "A width under ten characters is not used."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Wrap_A_Line_Of_Exactly_The_Width
+        String sWrapped
+
+        Get RDCWrapToolTipText "aaaa bbbbb cc" 10 to sWrapped
+        Send AssertSAreEqual ("aaaa bbbbb" + C_NewLine + "cc") sWrapped "Ten characters fit in ten."
+        Get RDCWrapToolTipText "aaaa bbbbbb cc" 10 to sWrapped
+        Send AssertSAreEqual ("aaaa" + C_NewLine + "bbbbbb cc") sWrapped "Eleven do not."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Wrap_Ten_Is_The_Smallest_Width
+        String sWrapped
+
+        Get RDCWrapToolTipText "one two three" 10 to sWrapped
+        Send AssertSAreEqual ("one two" + C_NewLine + "three") sWrapped "Wrapped at ten."
+        Get RDCWrapToolTipText "one two three" 9 to sWrapped
+        Send AssertSAreEqual "one two three" sWrapped "Not at nine."
+        Get RDCWrapToolTipText "one two three" -1 to sWrapped
+        Send AssertSAreEqual "one two three" sWrapped "Nor below zero."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Wrap_A_Text_That_Fits_Stays_As_It_Is
+        String sWrapped
+
+        Get RDCWrapToolTipText "short text" 50 to sWrapped
+        Send AssertSAreEqual "short text" sWrapped "One line, and no line end after it."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Wrap_More_Than_Two_Lines
+        String sWrapped
+
+        Get RDCWrapToolTipText "aaaa bbbb cccc dddd eeee ffff gg" 10 to sWrapped
+        Send AssertSAreEqual ("aaaa bbbb" + C_NewLine + "cccc dddd" + C_NewLine + "eeee ffff" + C_NewLine + "gg") sWrapped "Each line is added after the ones before it."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Wrap_Spaces_Around_And_Between_The_Words
+        String sWrapped
+
+        Get RDCWrapToolTipText "  aaaa   bbbb  " 20 to sWrapped
+        Send AssertSAreEqual "aaaa bbbb" sWrapped "One space between the words, none around them."
+        Get RDCWrapToolTipText "     " 20 to sWrapped
+        Send AssertSAreEqual "" sWrapped "Only spaces: nothing."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Wrap_A_Long_Word_First
+        String sWrapped
+
+        Get RDCWrapToolTipText "averyveryverylongword end" 10 to sWrapped
+        Send AssertSAreEqual ("averyveryverylongword" + C_NewLine + "end") sWrapped "No empty line before it."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Wrap_Each_Line_Of_The_Text_On_Its_Own
+        String sWrapped
+
+        Get RDCWrapToolTipText ("aaaa bbbb cccc" + C_NewLine + "dd ee") 10 to sWrapped
+        Send AssertSAreEqual ("aaaa bbbb" + C_NewLine + "cccc" + C_NewLine + "dd ee") sWrapped "The words of the second line are not joined to the first."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Wrap_The_Long_Way_To_Write_A_Line_Break
+        String sWrapped
+
+        Get RDCWrapToolTipText "first\r\nsecond" 20 to sWrapped
+        Send AssertSAreEqual ("first" + C_NewLine + "second") sWrapped "The written-out \r\n is one line break, not two."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Wrap_Keeps_An_Empty_Line_Between_Two_Lines
+        String sWrapped
+
+        Get RDCWrapToolTipText "first\n\nsecond" 20 to sWrapped
+        Send AssertSAreEqual ("first" + C_NewLine + C_NewLine + "second") sWrapped "Two line breaks are two."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Wrap_Keeps_A_Line_Break_At_The_Start
+        String sWrapped
+
+        Get RDCWrapToolTipText "\nfirst" 20 to sWrapped
+        Send AssertSAreEqual (C_NewLine + "first") sWrapped "The text has a line break before its first word."
+    End_Procedure
+
+End_Object
+
+Class cRDCToolTipTestGrid is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Integer peTooltipStyle -99
+        Property Integer piTooltipMaxWidth -99
+    End_Procedure
+End_Class
+
+// The two properties it reads.
+Class cRDCToolTipTestController is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Integer piMaxWidth 400
+        Property Boolean pbBalloonStyle False
+    End_Procedure
+End_Class
+
+Object oRDCGridToolTip_MoreTests is a cTestFixture
+    Set psTestFixtureName to "cRDCGridToolTip - the style and width of a grid's tooltip"
+
+    Property Handle phoSavedController 0
+    Property Handle phoTestController 0
+    Property Handle phoTestGrid 0
+
+    Procedure Setup
+        Handle ho
+
+        Set phoSavedController to ghoToolTipController
+        Get Create (RefClass(cRDCToolTipTestController)) to ho
+        Set phoTestController to ho
+        Move ho to ghoToolTipController
+        Get Create (RefClass(cRDCToolTipTestGrid)) to ho
+        Set phoTestGrid to ho
+    End_Procedure
+
+    Procedure TearDown
+        Handle ho
+
+        Get phoSavedController to ho
+        Move ho to ghoToolTipController
+        Get phoTestController to ho
+        If (ho <> 0) ;
+            Send Destroy of ho
+        Set phoTestController to 0
+        Get phoTestGrid to ho
+        If (ho <> 0) ;
+            Send Destroy of ho
+        Set phoTestGrid to 0
+    End_Procedure
+
+    Procedure AssertStyleAndWidth Integer iExpectedStyle Integer iExpectedWidth
+        Handle hoGrid
+        Integer iStyle iWidth
+
+        Get phoTestGrid to hoGrid
+        Get peTooltipStyle of hoGrid to iStyle
+        Get piTooltipMaxWidth of hoGrid to iWidth
+        Send AssertIAreEqual iExpectedStyle iStyle "peTooltipStyle"
+        Send AssertIAreEqual iExpectedWidth iWidth "piTooltipMaxWidth"
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ApplyGridToolTipStyle_Takes_The_Width_Of_The_Controller
+        Set piMaxWidth of (phoTestController(Self)) to 250
+        Send RDCApplyGridToolTipStyle (phoTestGrid(Self))
+        Send AssertStyleAndWidth xtpToolTipResource 250
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ApplyGridToolTipStyle_Balloon
+        Set pbBalloonStyle of (phoTestController(Self)) to True
+        Send RDCApplyGridToolTipStyle (phoTestGrid(Self))
+        Send AssertStyleAndWidth xtpToolTipBalloon 400
+    End_Procedure
+
+    // -1 is the framework's "no maximum"; 1 is the smallest width taken as it is.
+    { Published = True }
+    Procedure Test_ApplyGridToolTipStyle_No_Maximum_Becomes_400
+        Set piMaxWidth of (phoTestController(Self)) to -1
+        Send RDCApplyGridToolTipStyle (phoTestGrid(Self))
+        Send AssertStyleAndWidth xtpToolTipResource 400
+        Set piMaxWidth of (phoTestController(Self)) to 0
+        Set piTooltipMaxWidth of (phoTestGrid(Self)) to -99
+        Send RDCApplyGridToolTipStyle (phoTestGrid(Self))
+        Send AssertStyleAndWidth xtpToolTipResource 400
+        Set piMaxWidth of (phoTestController(Self)) to 1
+        Send RDCApplyGridToolTipStyle (phoTestGrid(Self))
+        Send AssertStyleAndWidth xtpToolTipResource 1
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ApplyGridToolTipStyle_Without_A_Controller
+        Move 0 to ghoToolTipController
+        Send RDCApplyGridToolTipStyle (phoTestGrid(Self))
+        Send AssertStyleAndWidth xtpToolTipResource 400
+    End_Procedure
+
+    // Without its own check for 0 this would be error 98, which fails the test; the grid there is stays untouched.
+    { Published = True }
+    Procedure Test_ApplyGridToolTipStyle_No_Grid
+        Send RDCApplyGridToolTipStyle 0
+        Send AssertStyleAndWidth -99 -99
+    End_Procedure
+
+End_Object

@@ -243,6 +243,8 @@ Class cRDCExternalProgramResult is a cObject
         Boolean bRet bCreated
         DWord dwBytesRead dwBytesLeft dwBytesTotal
         String[] sReturn
+        UChar[] aBytes
+        Boolean bEndsInCR
         tEPR_WinSecurityAttributes aAttributes
         tEPR_ProcessInfo ProcessInfo
         tEPR_StartInfo StartInfo
@@ -287,6 +289,8 @@ Class cRDCExternalProgramResult is a cObject
         Move (RDCCreateProcess(sCmd, sPath, True, 0, pStartup, pProcessInfo, &iError)) to bCreated
 
         If (bCreated = False) Begin
+            Move (CloseHandleEf(hWritePipe)) to iRet
+            Move (CloseHandleEf(hReadPipe)) to iRet
             Function_Return -1                                                               // if creation failed return -1
         End
         Move ProcessInfo.hProcess to hProcess
@@ -302,6 +306,8 @@ Class cRDCExternalProgramResult is a cObject
             If (hThread) Begin
                 Move (CloseHandleEf(hThread)) to iRet
             End
+            Move (CloseHandleEf(hWritePipe)) to iRet
+            Move (CloseHandleEf(hReadPipe)) to iRet
             Function_Return 0
         End
         Move (BytesToDword(sExitCode, 1)) to iExitCode
@@ -318,6 +324,8 @@ Class cRDCExternalProgramResult is a cObject
                 If (hThread) Begin
                     Move (CloseHandleEf(hThread)) to iRet
                 End
+                Move (CloseHandleEf(hWritePipe)) to iRet
+                Move (CloseHandleEf(hReadPipe)) to iRet
                 Function_Return 0
             End
             Move (BytesToDword(sExitCode, 1)) to iExitCode
@@ -327,6 +335,7 @@ Class cRDCExternalProgramResult is a cObject
         Move 0 to dwBytesRead
         Move 0 to dwBytesTotal
         Move 0 to dwBytesLeft
+        Move False to bEndsInCR
         If (PeekNamedPipeEf(hReadPipe, AddressOf(sBuffer), 1024, AddressOf(dwBytesRead), AddressOf(dwBytesTotal), AddressOf(dwBytesLeft))) Begin
             // Init Return Array
             Move "" to sReturn[0]
@@ -349,6 +358,14 @@ Class cRDCExternalProgramResult is a cObject
                 Move (AnsiToOem(AddressOf(sBuffer), AddressOf(sBuffer))) to iRet
 #ENDIF
                 Move (CString(sBuffer)) to sBuffer
+                // A CR+LF cut in two by the 1024 bytes: the CR ended the line already, so its LF is taken out.
+                Move (StringToUCharArray(sBuffer)) to aBytes
+                If (SizeOfArray(aBytes) > 0) Begin
+                    If (bEndsInCR and aBytes[0] = 10) Begin
+                        Move (Replace(Character(10), sBuffer, "")) to sBuffer
+                    End
+                    Move (aBytes[SizeOfArray(aBytes) - 1] = 13) to bEndsInCR
+                End
                 // Replace all CR+LF with CR
                 Move (Replaces((Character(13) + (Character(10))), sBuffer, (Character(13)))) to sBuffer
                 // Replace all LF with CR

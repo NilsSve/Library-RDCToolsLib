@@ -1,0 +1,208 @@
+﻿// oRDCCJTextEditMenuItem-Tests.pkg - cCJTextEditMenuItem, an edit field in a toolbar: what OnCreateControl sets on the
+// control, and psEditText, the text in it.
+//
+// The control is a stand-in that keeps what is set, and so is the command bar system: there is no toolbar and no window.
+Use DFUnit\Fixturing\Fixture.pkg
+Use DFAllEnt.pkg
+Use cCJCommandBarSystem.pkg
+Use cRDCCJTextEditMenuItem.pkg
+
+// Gives out the numbers of the menu items.
+Class cTemTestCommandBars is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Integer piLastId 2000
+    End_Procedure
+
+    Function AssignId Returns Integer
+        Set piLastId to (piLastId(Self) + 1)
+        Function_Return (piLastId(Self))
+    End_Function
+
+    Procedure ReleaseId Integer iId
+    End_Procedure
+End_Class
+
+// In place of the edit control, as OnCreateControl gets it.
+Class cTemTestControl is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Integer ComWidth 0
+        Property String ComEditHint ""
+        Property Integer ComBuddyButtonId 0
+    End_Procedure
+End_Class
+
+Register_Function psTemText Returns String
+Register_Procedure Set psTemText String sText
+
+// The object the menu item makes for its control, each time it asks for it. The text is kept by the menu item.
+Class cTemTestProxy is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Handle phoTemItem 0
+    End_Procedure
+
+    Function ComText Returns String
+        Function_Return (psTemText(phoTemItem(Self)))
+    End_Function
+
+    Procedure Set ComText String sText
+        Set psTemText of (phoTemItem(Self)) to sText
+    End_Procedure
+End_Class
+
+// The menu item, which has a control when the test says so.
+Class cTemTestMenuItem is a cCJTextEditMenuItem
+    Procedure Construct_Object
+        // First: the class asks IsComObjectCreated while the object is made.
+        Property Boolean pbTemCreated False
+        Property Boolean pbTemHasControl True
+        Property String psTemText ""
+        Forward Send Construct_Object
+    End_Procedure
+
+    Function IsComObjectCreated Returns Boolean
+        Function_Return (pbTemCreated(Self))
+    End_Function
+
+    Function CreateFirstProxyControl Returns Handle
+        Handle hoControl
+
+        If (pbTemHasControl(Self)) Begin
+            Get Create (RefClass(cTemTestProxy)) to hoControl
+            Set phoTemItem of hoControl to Self
+        End
+        Function_Return hoControl
+    End_Function
+End_Class
+
+Object oRDCCJTextEditMenuItem_Tests is a cTestFixture
+    Set psTestFixtureName to "cCJTextEditMenuItem - the edit field and its text"
+
+    Property Handle phoTemCommandBars 0
+    Property Handle phoTemControl 0
+    Property Handle phoTemMenuItem 0
+
+    // A menu item asks its parent, here the fixture, for its command bar system.
+    Function CommandBarSystemObject Returns Handle
+        Function_Return (phoTemCommandBars(Self))
+    End_Function
+
+    Procedure Setup
+        Handle ho
+
+        Get Create (RefClass(cTemTestCommandBars)) to ho
+        Set phoTemCommandBars to ho
+        Get Create (RefClass(cTemTestControl)) to ho
+        Set phoTemControl to ho
+        Get Create (RefClass(cTemTestMenuItem)) to ho
+        Set phoTemMenuItem to ho
+    End_Procedure
+
+    // The menu item made its button beside itself, in the fixture.
+    Procedure TearDown
+        Handle hoButton
+
+        Set pbTemCreated of (phoTemMenuItem(Self)) to False
+        Get phoPromptButton of (phoTemMenuItem(Self)) to hoButton
+        If (hoButton > 0) Begin
+            Send Destroy of hoButton
+        End
+        Send Destroy of (phoTemMenuItem(Self))
+        Send Destroy of (phoTemControl(Self))
+        Send Destroy of (phoTemCommandBars(Self))
+    End_Procedure
+
+    // *** OnCreateControl ***
+
+    { Published = True }
+    Procedure Test_OnCreateControl_The_Defaults
+        Send OnCreateControl of (phoTemMenuItem(Self)) (phoTemControl(Self))
+        Send AssertIAreEqual 180 (ComWidth(phoTemControl(Self))) "The width of the class."
+        Send AssertSAreEqual "Enter Search Text" (ComEditHint(phoTemControl(Self))) "The hint of the class."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_OnCreateControl_The_Width_And_Hint_Of_The_Object
+        Set piWidth of (phoTemMenuItem(Self)) to 95
+        Set psEditHint of (phoTemMenuItem(Self)) to "Customer name"
+        Send OnCreateControl of (phoTemMenuItem(Self)) (phoTemControl(Self))
+        Send AssertIAreEqual 95 (ComWidth(phoTemControl(Self))) "The width set on the object."
+        Send AssertSAreEqual "Customer name" (ComEditHint(phoTemControl(Self))) "The hint set on the object."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_OnCreateControl_Ties_The_Button_To_The_Field
+        Handle hoButton
+        Integer iButtonId iItemId
+
+        Get phoPromptButton of (phoTemMenuItem(Self)) to hoButton
+        Send Assert (hoButton > 0) "The menu item has made its button."
+        If (hoButton > 0) Begin
+            Get piId of hoButton to iButtonId
+        End
+        Get piId of (phoTemMenuItem(Self)) to iItemId
+        Send OnCreateControl of (phoTemMenuItem(Self)) (phoTemControl(Self))
+        Send Assert (iButtonId <> 0 and iButtonId <> iItemId) "The button has a number of its own."
+        Send AssertIAreEqual iButtonId (ComBuddyButtonId(phoTemControl(Self))) "The field is told the number of the button."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_OnCreateControl_No_Button_When_It_Is_Not_To_Show
+        Set pbShowPromptButton of (phoTemMenuItem(Self)) to False
+        Send OnCreateControl of (phoTemMenuItem(Self)) (phoTemControl(Self))
+        Send AssertIAreEqual 0 (ComBuddyButtonId(phoTemControl(Self))) "The field is told of no button."
+        Send AssertIAreEqual 180 (ComWidth(phoTemControl(Self))) "The width is set all the same."
+    End_Procedure
+
+    // *** psEditText ***
+
+    { Published = True }
+    Procedure Test_psEditText_Is_The_Text_Without_Blanks_Around_It
+        String sText
+        Set pbTemCreated of (phoTemMenuItem(Self)) to True
+        Set psTemText of (phoTemMenuItem(Self)) to "  John  Smith "
+        Get psEditText of (phoTemMenuItem(Self)) to sText
+        Send AssertSAreEqual "John  Smith" sText "The blanks inside the text stay."
+    End_Procedure
+
+    // What is in the control does not matter: it is not made yet.
+    { Published = True }
+    Procedure Test_psEditText_Before_The_Control_Is_Made
+        String sText
+        Move "before" to sText
+        Set psTemText of (phoTemMenuItem(Self)) to "John"
+        Get psEditText of (phoTemMenuItem(Self)) to sText
+        Send AssertSAreEqual "" sText "No control, no text."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_psEditText_When_No_Control_Is_Found
+        String sText
+        Move "before" to sText
+        Set pbTemCreated of (phoTemMenuItem(Self)) to True
+        Set pbTemHasControl of (phoTemMenuItem(Self)) to False
+        Get psEditText of (phoTemMenuItem(Self)) to sText
+        Send AssertSAreEqual "" sText "No control, no text, and no error."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Set_psEditText_Puts_The_Text_In_The_Control
+        String sText
+        Set pbTemCreated of (phoTemMenuItem(Self)) to True
+        Set psEditText of (phoTemMenuItem(Self)) to "Adams"
+        Get psTemText of (phoTemMenuItem(Self)) to sText
+        Send AssertSAreEqual "Adams" sText "The control has it."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Set_psEditText_Before_The_Control_Is_Made
+        String sText
+        Set psTemText of (phoTemMenuItem(Self)) to "John"
+        Set psEditText of (phoTemMenuItem(Self)) to "Adams"
+        Get psTemText of (phoTemMenuItem(Self)) to sText
+        Send AssertSAreEqual "John" sText "There is no control to put it in."
+    End_Procedure
+
+End_Object

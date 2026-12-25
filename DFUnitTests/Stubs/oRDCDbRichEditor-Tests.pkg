@@ -1,0 +1,30 @@
+﻿// Unit test stubs for AppSrc\cRDCDbRichEditor.pkg, written by DFUnitTestBuilder 2026-12-25.
+// The methods in that file that no test calls, riskiest first. Fill in each TODO, and delete a stub that is
+// not worth a test. Once filled in, '4. Run tests' moves it to DFUnitTests - into the test file of its name there.
+// The expected values are placeholders (0, "", True, or Send Assert False): until each is filled in, a stub passes or fails by chance.
+// LEFT AS A STUB, and not in the test program: IsEnabled is a method of a menu item in the object ocDbRichEditorMenuObject,
+// so there is no class to test it through. A Use of cRDCDbRichEditor.pkg would add that menu and the two dialogs
+// oRichEditFind.dg and oRichEditFindReplace.dg to the test program (rule 11 of AGENTS.md).
+Use cRDCDbRichEditor.pkg
+
+Object oRDCDbRichEditor_Tests is a cTestFixture
+
+    { Published = True }
+    Procedure Test_IsEnabled
+        Handle hoSubject
+        Boolean bResult
+
+        // TODO: fill in this test, then delete the next two lines. Until then it calls nothing.
+        Send Skip "IsEnabled: TODO - not filled in yet"
+        Procedure_Return
+
+        Move 0 to hoSubject   // TODO: the object that declares IsEnabled
+        If (hoSubject = 0) Begin
+            Send Assert False "IsEnabled: TODO - point hoSubject at the object that declares it"
+            Procedure_Return
+        End
+        Get IsEnabled of hoSubject to bResult
+        Send Assert (bResult = True) "IsEnabled"   // TODO: True or False?
+    End_Procedure
+
+End_Object

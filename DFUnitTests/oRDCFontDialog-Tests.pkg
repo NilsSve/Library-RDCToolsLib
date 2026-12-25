@@ -1,0 +1,843 @@
+// oRDCFontDialog-Tests.pkg - the two structs cRDCFontDialog hands to ChooseFont, and from DataFlex 20 the face name
+// in the wide LOGFONT. The dialog itself is not opened: it waits for a user. ChooseFont refuses a CHOOSEFONT of any
+// other size than its own (CDERR_STRUCTSIZE) before it shows anything, so the size is what decides whether the dialog
+// opens at all.
+
+Use DFUnit\Fixturing\Fixture.pkg
+
+// The stand-in for ChooseFontW. cRDCFontDialog.pkg declares Windows' own only when the program has no function of that
+// name, so this one has to come before its Use line. While ghoRDCFontTestWindows is 0 the call goes on to Windows, as
+// always; a test that sets it to an object gets the CHOOSEFONT in OnTestChooseFont, and answers for the user.
+#IF (!@ >= 200)
+External_Function RDCFontTest_ChooseFontW "ChooseFontW" COMDLG32.DLL Pointer lpChooseFont Returns Integer
+External_Function RDCFontTest_GetGuiResources "GetGuiResources" User32.dll Handle hProcess DWord uiFlags Returns DWord
+External_Function RDCFontTest_GetModuleHandle "GetModuleHandleW" Kernel32.dll Pointer lpModuleName Returns Handle
+External_Function RDCFontTest_GetCurrentProcess "GetCurrentProcess" Kernel32.dll Returns Handle
+
+Global_Variable Handle ghoRDCFontTestWindows
+Move 0 to ghoRDCFontTestWindows
+Register_Function OnTestChooseFont Pointer pChooseFont Returns Integer
+
+Function WinAPI_ChooseFontW Global Pointer lpChooseFont Returns Integer
+    Integer iResult
+
+    If (ghoRDCFontTestWindows <> 0) Begin
+        Get OnTestChooseFont of ghoRDCFontTestWindows lpChooseFont to iResult
+        Function_Return iResult
+    End
+    Function_Return (RDCFontTest_ChooseFontW(lpChooseFont))
+End_Function
+#ENDIF
+
+Use cRDCFontDialog.pkg
+
+// One Pointer: 4 bytes in a 32-bit program, 8 in a 64-bit one - the bitness, apart from IS$WIN64.
+#IFNDEF _struct_tRDCFontTestOnePointer
+Struct tRDCFontTestOnePointer
+    Pointer p
+End_Struct
+#ENDIF
+
+Object oRDCFontDialog_Tests is a cTestFixture
+    Set psTestFixtureName to "cRDCFontDialog - the structs ChooseFont reads"
+
+    // CHOOSEFONT: 60 bytes in a 32-bit program, 104 in a 64-bit one (it was 88 there: no gaps, a four-byte
+    // lCustData). LOGFONTA is 60 bytes and LOGFONTW 92, in both.
+    { Published=True }
+    Procedure Test_The_Structs_Have_The_Sizes_Windows_Reads
+        Integer iChooseFont
+
+        If (SizeOfType(tRDCFontTestOnePointer) = 8) Begin
+            Move 104 to iChooseFont
+        End
+        Else Begin
+            Move 60 to iChooseFont
+        End
+        Send AssertIAreEqual iChooseFont (SizeOfType(tChooseFont)) "CHOOSEFONT."
+        Send AssertIAreEqual 60 (SizeOfType(tLogFont))             "LOGFONTA."
+        Send AssertIAreEqual 92 (SizeOfType(tRDCLogFontW))         "LOGFONTW."
+    End_Procedure
+
+#IF (!@ >= 200)
+    // A name with letters no ANSI code page holds all of: an L with stroke, an o with acute, a z with acute and two
+    // Chinese characters. Built from its UTF-8 bytes, so this source stays ASCII.
+    Function NationalFaceName Returns String
+        UChar[] aBytes
+
+        Move 197 to aBytes[0]     // C5 81    L with stroke, U+0141
+        Move 129 to aBytes[1]
+        Move 195 to aBytes[2]     // C3 B3    o with acute, U+00F3
+        Move 179 to aBytes[3]
+        Move 100 to aBytes[4]     // 64       d
+        Move 197 to aBytes[5]     // C5 BA    z with acute, U+017A
+        Move 186 to aBytes[6]
+        Move 32  to aBytes[7]     // 20       a space
+        Move 228 to aBytes[8]     // E4 B8 AD U+4E2D
+        Move 184 to aBytes[9]
+        Move 173 to aBytes[10]
+        Move 230 to aBytes[11]    // E6 96 87 U+6587
+        Move 150 to aBytes[12]
+        Move 135 to aBytes[13]
+        Function_Return (UCharArrayToString(aBytes))
+    End_Function
+
+    // The name goes into the struct as UTF-16 - one 16-bit unit per letter, each letter's own code - and comes back
+    // as the same DataFlex string. The other members are left as they were.
+    { Published=True }
+    Procedure Test_A_Face_Name_Goes_In_And_Comes_Back_As_It_Is
+        tRDCLogFontW lf
+
+        Move -13 to lf.lfHeight
+        Move 700 to lf.lfWeight
+        Move 34  to lf.lfPitchAndFamily
+        Move (RDCLogFontWWithFaceName(lf, NationalFaceName(Self))) to lf
+        Send AssertIAreEqual 321   lf.lfFaceName[0] "The first unit is U+0141, the L with stroke."
+        Send AssertIAreEqual 20013 lf.lfFaceName[5] "The sixth is U+4E2D, the first Chinese character."
+        Send AssertIAreEqual 0     lf.lfFaceName[7] "And the name ends after its seven letters."
+        Send AssertSAreEqual (NationalFaceName(Self)) (RDCLogFontWFaceName(lf)) "The same name comes back."
+        Send AssertIAreEqual (-13) lf.lfHeight      "lfHeight is untouched."
+        Send AssertIAreEqual 700 lf.lfWeight        "lfWeight is untouched."
+        Send AssertIAreEqual 34  lf.lfPitchAndFamily "lfPitchAndFamily, the byte right before the name, is untouched."
+    End_Procedure
+
+    // LOGFONT has room for 31 letters and a zero. A longer name is cut there, a shorter one leaves no trace of
+    // the one before it.
+    { Published=True }
+    Procedure Test_A_Long_Face_Name_Is_Cut_At_31_Letters
+        tRDCLogFontW lf
+
+        Move (RDCLogFontWWithFaceName(lf, Repeat("A", 40))) to lf
+        Send AssertSAreEqual (Repeat("A", 31)) (RDCLogFontWFaceName(lf)) "31 letters."
+        Send AssertIAreEqual 0 lf.lfFaceName[31] "The last unit stays zero."
+        Move (RDCLogFontWWithFaceName(lf, "Arial")) to lf
+        Send AssertSAreEqual "Arial" (RDCLogFontWFaceName(lf)) "A shorter name after it is that name alone."
+    End_Procedure
+
+    // No name: nothing is copied, and nothing of the name before it stays.
+    { Published=True }
+    Procedure Test_RDCLogFontWWithFaceName_No_Name_Clears_The_One_Before
+        tRDCLogFontW lf
+        Integer iUnit iLeft
+
+        Move (RDCLogFontWWithFaceName(lf, Repeat("A", 31))) to lf
+        Move 700 to lf.lfWeight
+        Move (RDCLogFontWWithFaceName(lf, "")) to lf
+        Move 0 to iLeft
+        For iUnit from 0 to (LF_FACESIZE - 1)
+            If (lf.lfFaceName[iUnit] <> 0) Begin
+                Increment iLeft
+            End
+        Loop
+        Send AssertIAreEqual 0 iLeft "Units of the old name that are left."
+        Send AssertSAreEqual "" (RDCLogFontWFaceName(lf)) "It reads back as no name."
+        Send AssertIAreEqual 700 lf.lfWeight "lfWeight is untouched."
+    End_Procedure
+
+    // The limit, and one past it. Each letter is another one than its neighbours, so a name that moved would show.
+    { Published=True }
+    Procedure Test_RDCLogFontWWithFaceName_31_Letters_Fit_And_32_Do_Not
+        tRDCLogFontW lf
+        String s31
+
+        Move "ABCDEFGHIJKLMNOPQRSTUVWXYZ12345" to s31
+        Move (RDCLogFontWWithFaceName(lf, s31)) to lf
+        Send AssertSAreEqual s31 (RDCLogFontWFaceName(lf)) "31 letters: all of them."
+        Send AssertIAreEqual 53 lf.lfFaceName[30] "The last letter is the 5."
+        Send AssertIAreEqual 0 lf.lfFaceName[31] "And a zero after it."
+        Move (RDCLogFontWWithFaceName(lf, s31 + "6")) to lf
+        Send AssertSAreEqual s31 (RDCLogFontWFaceName(lf)) "32 letters: the last one is cut."
+        Send AssertIAreEqual 0 lf.lfFaceName[31] "The zero is still there."
+    End_Procedure
+
+    // The caller's own struct is a copy: only the one that comes back has the name.
+    { Published=True }
+    Procedure Test_RDCLogFontWWithFaceName_Leaves_The_Struct_It_Is_Given
+        tRDCLogFontW lfBefore lfAfter
+
+        Move (RDCLogFontWWithFaceName(lfBefore, "Tahoma")) to lfBefore
+        Move (RDCLogFontWWithFaceName(lfBefore, "Arial")) to lfAfter
+        Send AssertSAreEqual "Tahoma" (RDCLogFontWFaceName(lfBefore)) "The one that went in."
+        Send AssertSAreEqual "Arial" (RDCLogFontWFaceName(lfAfter)) "The one that came back."
+    End_Procedure
+#ENDIF
+
+End_Object
+
+Define CI_FontTestMaxLessThanMin for 8194
+
+Object oRDCFontDialog_MoreTests is a cTestFixture
+    Set psTestFixtureName to "cRDCFontDialog - FontDialog when Windows refuses it"
+
+    // A font dialog object with a size range Windows refuses: never call FontDialog without it, a dialog would open.
+    Function RefusedFontDialog Returns Handle
+        Handle ho
+
+        Get Create (RefClass(cRDCFontDialog)) to ho
+        Set pbLimitSize of ho to True
+        Set piSizeMin of ho to 20
+        Set piSizeMax of ho to 10
+        Function_Return ho
+    End_Function
+
+    { Published = True }
+    Procedure Test_FontDialog_Returns_The_Error_Code_Of_Windows
+        Handle hoSubject
+        Integer iResult
+
+        Get RefusedFontDialog to hoSubject
+        Get FontDialog of hoSubject to iResult
+        Send Destroy of hoSubject
+        Send AssertIAreEqual CI_FontTestMaxLessThanMin iResult "The largest size is below the smallest."
+    End_Procedure
+
+    // The point size is turned into pixels, and the weight and the name are corrected, in the struct only.
+    { Published = True }
+    Procedure Test_FontDialog_Refused_Leaves_The_Properties_Alone
+        Handle hoSubject
+        Integer iResult iHeight iWeight iMin iMax
+        String sFaceName
+
+        Get RefusedFontDialog to hoSubject
+        Set piHeight of hoSubject to 12
+        Set piWeight of hoSubject to 1001
+        Set psFaceName of hoSubject to (Repeat("A", 40))
+        Get FontDialog of hoSubject to iResult
+        Get piHeight of hoSubject to iHeight
+        Get piWeight of hoSubject to iWeight
+        Get psFaceName of hoSubject to sFaceName
+        Get piSizeMin of hoSubject to iMin
+        Get piSizeMax of hoSubject to iMax
+        Send Destroy of hoSubject
+        Send AssertIAreEqual CI_FontTestMaxLessThanMin iResult "Refused."
+        Send AssertIAreEqual 12 iHeight "piHeight stays in points."
+        Send AssertIAreEqual 1001 iWeight "piWeight stays as it was set."
+        Send AssertSAreEqual (Repeat("A", 40)) sFaceName "psFaceName is not cut."
+        Send AssertIAreEqual 20 iMin "piSizeMin"
+        Send AssertIAreEqual 10 iMax "piSizeMax"
+    End_Procedure
+
+    // Every option on: the flags are added up, and none of them takes the size limit out again.
+    { Published = True }
+    Procedure Test_FontDialog_Every_Option_Keeps_The_Size_Limit
+        Handle hoSubject
+        Integer iResult
+
+        Get RefusedFontDialog to hoSubject
+        Set pbReportErrors of hoSubject to False
+        Set pbEffects of hoSubject to True
+        Set pbNoVectorFonts of hoSubject to True
+        Set pbNoOEMFonts of hoSubject to True
+        Set pbFixedPitchOnly of hoSubject to True
+        Set pbForceFontExist of hoSubject to True
+        Set pbScalableOnly of hoSubject to True
+        Set pbNoFaceSel of hoSubject to True
+        Set pbNoStyleSel of hoSubject to True
+        Set pbNoSizeSel of hoSubject to True
+        Set pbSelectScript of hoSubject to True
+        Set pbNoScriptSel of hoSubject to True
+        Set pbNoVertFonts of hoSubject to True
+        Set pbScriptsOnly of hoSubject to True
+        Set piFontType of hoSubject to (SCREEN_FONTTYPE ior SIMULATED_FONTTYPE ior TRUETYPE_FONTTYPE)
+        Get FontDialog of hoSubject to iResult
+        Send Destroy of hoSubject
+        Send AssertIAreEqual CI_FontTestMaxLessThanMin iResult "Still refused for its sizes."
+    End_Procedure
+
+End_Object
+
+#IF (!@ >= 200)
+// The font dialog with an owner window the test names: 0, the screen, unless it says otherwise.
+Class cRDCFontTestDialog is a cRDCFontDialog
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Handle phTestOwner 0
+    End_Procedure
+
+    Function OwnerHandle Returns Handle
+        Function_Return (phTestOwner(Self))
+    End_Function
+End_Class
+
+// Takes the errors in place of the error object, to look at their texts.
+Class cRDCFontTestErrors is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Integer piErrors 0
+        Property Integer piErrorNumber 0
+        Property String psErrorText ""
+    End_Procedure
+
+    Procedure Error_Report Integer iErrNum Integer iErrLine String sErrText
+        Set piErrors to (piErrors(Self) + 1)
+        Set piErrorNumber to iErrNum
+        Set psErrorText to sErrText
+        Move False to Err
+    End_Procedure
+End_Class
+
+Object oRDCFontDialog_StandInTests is a cTestFixture
+    Set psTestFixtureName to "cRDCFontDialog - what FontDialog asks Windows, and what it does with the answer"
+
+    // What a test can have OnTestChooseFont do.
+    Define CI_FontTestOK     for 1  // the user chose OK
+    Define CI_FontTestRefuse for 2  // spoil the CHOOSEFONT as piSpoil says, and let Windows refuse it
+
+    // How the CHOOSEFONT is spoilt.
+    Define CI_FontTestSpoilSize     for 1
+    Define CI_FontTestSpoilHook     for 2
+    Define CI_FontTestSpoilResource for 3
+    Define CI_FontTestSpoilName     for 4
+    Define CI_FontTestSpoilOwner    for 5
+
+    Property Handle phoDialog 0
+    Property Integer piAnswer CI_FontTestOK
+    Property Integer piSpoil 0
+    Property Boolean pbUserChanges False
+    Property Integer piCalls 0
+    Property tChooseFont ptAsked
+    Property tRDCLogFontW ptAskedFont
+
+    // Every option off, and no kind of font.
+    Procedure Setup
+        Handle ho
+
+        Get Create (RefClass(cRDCFontTestDialog)) to ho
+        Set phoDialog to ho
+        Set pbReportErrors of ho to False
+        Set pbLimitSize of ho to False
+        Set pbShowHelp of ho to False
+        Set pbEffects of ho to False
+        Set pbForceFontExist of ho to False
+        Set piFontType of ho to 0
+        Set piAnswer to CI_FontTestOK
+        Set piSpoil to 0
+        Set pbUserChanges to False
+        Set piCalls to 0
+        Move Self to ghoRDCFontTestWindows
+    End_Procedure
+
+    Procedure TearDown
+        Move 0 to ghoRDCFontTestWindows
+        Send Destroy of (phoDialog(Self))
+        Set phoDialog to 0
+    End_Procedure
+
+    // In place of Windows: keeps what was asked, and answers. No way through it opens a dialog.
+    Function OnTestChooseFont Pointer pChooseFont Returns Integer
+        tChooseFont tAsked
+        tRDCLogFontW tFont
+        Boolean bVoid
+        Integer iSpoil iResult
+
+        Set piCalls to (piCalls(Self) + 1)
+        Move (MemCopy(AddressOf(tAsked), pChooseFont, SizeOfType(tChooseFont))) to bVoid
+        Move (MemCopy(AddressOf(tFont), tAsked.lpLogFont, SizeOfType(tRDCLogFontW))) to bVoid
+        Set ptAsked to tAsked
+        Set ptAskedFont to tFont
+
+        If (piAnswer(Self) = CI_FontTestRefuse) Begin
+            // Sizes Windows refuses: the way out before any dialog, should it ever accept what is spoilt below.
+            Move (tAsked.Flags ior CF_LIMITSIZE) to tAsked.Flags
+            Move 20 to tAsked.nSizeMin
+            Move 10 to tAsked.nSizeMax
+            Get piSpoil to iSpoil
+            If (iSpoil = CI_FontTestSpoilSize) Begin
+                Move 1 to tAsked.lStructSize
+            End
+            If (iSpoil = CI_FontTestSpoilHook) Begin
+                Move (tAsked.Flags ior CF_ENABLEHOOK) to tAsked.Flags
+            End
+            If (iSpoil = CI_FontTestSpoilResource) Begin
+                Move (tAsked.Flags ior CF_ENABLETEMPLATEHANDLE) to tAsked.Flags
+            End
+            If (iSpoil = CI_FontTestSpoilName) Begin
+                Move (tAsked.Flags ior CF_ENABLETEMPLATE) to tAsked.Flags
+                Move (RDCFontTest_GetModuleHandle(0)) to tAsked.hInstance
+                Move 32123 to tAsked.lpTemplateName      // a resource number this program does not have
+            End
+            If (iSpoil = CI_FontTestSpoilOwner) Begin
+                Move 1 to tAsked.hwndOwner
+            End
+            Move (RDCFontTest_ChooseFontW(AddressOf(tAsked))) to iResult
+            Function_Return iResult
+        End
+
+        If (pbUserChanges(Self)) Begin
+            Move -48 to tFont.lfHeight
+            Move 5   to tFont.lfWidth
+            Move 900 to tFont.lfEscapement
+            Move 450 to tFont.lfOrientation
+            Move 700 to tFont.lfWeight
+            Move 1   to tFont.lfItalic
+            Move 1   to tFont.lfUnderline
+            Move 1   to tFont.lfStrikeOut
+            Move 238 to tFont.lfCharSet
+            Move 3   to tFont.lfOutPrecision
+            Move 1   to tFont.lfClipPrecision
+            Move 4   to tFont.lfQuality
+            Move 49  to tFont.lfPitchAndFamily
+            Move (RDCLogFontWWithFaceName(tFont, "Courier New")) to tFont
+            Move (MemCopy(tAsked.lpLogFont, AddressOf(tFont), SizeOfType(tRDCLogFontW))) to bVoid
+            Move 360   to tAsked.iPointSize
+            Move 255   to tAsked.rgbColors
+            Move 256   to tAsked.nFontType
+            Move 6     to tAsked.nSizeMin
+            Move 72    to tAsked.nSizeMax
+            Move (MemCopy(pChooseFont, AddressOf(tAsked), SizeOfType(tChooseFont))) to bVoid
+        End
+        Function_Return 1
+    End_Function
+
+    Function FontTestAsk Returns Integer
+        Integer iResult
+        Get FontDialog of (phoDialog(Self)) to iResult
+        Function_Return iResult
+    End_Function
+
+    Function FontTestAsked Returns tChooseFont
+        Integer iVoid
+        tChooseFont tAsked
+        Get FontTestAsk to iVoid
+        Get ptAsked to tAsked
+        Function_Return tAsked
+    End_Function
+
+    Function FontTestAskedFont Returns tRDCLogFontW
+        Integer iVoid
+        tRDCLogFontW tFont
+        Get FontTestAsk to iVoid
+        Get ptAskedFont to tFont
+        Function_Return tFont
+    End_Function
+
+    // The flags must be CF_INITTOLOGFONTSTRUCT, and iExpected: not one more, not one less.
+    Procedure AssertFlags Integer iExpected String sWhy
+        tChooseFont tAsked
+        Integer iFlags
+        Get FontTestAsked to tAsked
+        Move tAsked.Flags to iFlags
+        Send AssertIAreEqual (CF_INITTOLOGFONTSTRUCT ior iExpected) iFlags sWhy
+    End_Procedure
+
+    // *** One option each ***
+
+    { Published = True }
+    Procedure Test_FontDialog_Flags_No_Option
+        Send AssertFlags 0 "Every option is off."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FontDialog_Flags_Limit_Size
+        Set pbLimitSize of (phoDialog(Self)) to True
+        Send AssertFlags CF_LIMITSIZE "pbLimitSize adds CF_LIMITSIZE."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FontDialog_Flags_Show_Help
+        Set pbShowHelp of (phoDialog(Self)) to True
+        Send AssertFlags CF_SHOWHELP "pbShowHelp adds CF_SHOWHELP."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FontDialog_Flags_Effects
+        Set pbEffects of (phoDialog(Self)) to True
+        Send AssertFlags CF_EFFECTS "pbEffects adds CF_EFFECTS."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FontDialog_Flags_No_OEM_Fonts
+        Set pbNoOEMFonts of (phoDialog(Self)) to True
+        Send AssertFlags CF_NOOEMFONTS "pbNoOEMFonts adds CF_NOOEMFONTS."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FontDialog_Flags_Force_Font_Exist
+        Set pbForceFontExist of (phoDialog(Self)) to True
+        Send AssertFlags CF_FORCEFONTEXIST "pbForceFontExist adds CF_FORCEFONTEXIST."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FontDialog_Flags_No_Face_Selection
+        Set pbNoFaceSel of (phoDialog(Self)) to True
+        Send AssertFlags CF_NOFACESEL "pbNoFaceSel adds CF_NOFACESEL."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FontDialog_Flags_No_Style_Selection
+        Set pbNoStyleSel of (phoDialog(Self)) to True
+        Send AssertFlags CF_NOSTYLESEL "pbNoStyleSel adds CF_NOSTYLESEL."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FontDialog_Flags_No_Size_Selection
+        Set pbNoSizeSel of (phoDialog(Self)) to True
+        Send AssertFlags CF_NOSIZESEL "pbNoSizeSel adds CF_NOSIZESEL."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FontDialog_Flags_Select_Script
+        Set pbSelectScript of (phoDialog(Self)) to True
+        Send AssertFlags CF_SELECTSCRIPT "pbSelectScript adds CF_SELECTSCRIPT."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FontDialog_Flags_No_Script_Selection
+        Set pbNoScriptSel of (phoDialog(Self)) to True
+        Send AssertFlags CF_NOSCRIPTSEL "pbNoScriptSel adds CF_NOSCRIPTSEL."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FontDialog_Flags_No_Vertical_Fonts
+        Set pbNoVertFonts of (phoDialog(Self)) to True
+        Send AssertFlags CF_NOVERTFONTS "pbNoVertFonts adds CF_NOVERTFONTS."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FontDialog_Flags_Scripts_Only
+        Set pbScriptsOnly of (phoDialog(Self)) to True
+        Send AssertFlags CF_SCRIPTSONLY "pbScriptsOnly adds CF_SCRIPTSONLY."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FontDialog_Flags_No_Vector_Fonts
+        Set pbNoVectorFonts of (phoDialog(Self)) to True
+        Send AssertFlags CF_NOVECTORFONTS "pbNoVectorFonts adds CF_NOVECTORFONTS."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FontDialog_Flags_Fixed_Pitch_Only
+        Set pbFixedPitchOnly of (phoDialog(Self)) to True
+        Send AssertFlags CF_FIXEDPITCHONLY "pbFixedPitchOnly adds CF_FIXEDPITCHONLY."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FontDialog_Flags_Scalable_Only
+        Set pbScalableOnly of (phoDialog(Self)) to True
+        Send AssertFlags CF_SCALABLEONLY "pbScalableOnly adds CF_SCALABLEONLY."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FontDialog_Flags_Screen_Fonts
+        Set piFontType of (phoDialog(Self)) to SCREEN_FONTTYPE
+        Send AssertFlags CF_SCREENFONTS "piFontType with SCREEN_FONTTYPE adds CF_SCREENFONTS."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FontDialog_Flags_No_Simulations
+        Set piFontType of (phoDialog(Self)) to SIMULATED_FONTTYPE
+        Send AssertFlags CF_NOSIMULATIONS "piFontType with SIMULATED_FONTTYPE adds CF_NOSIMULATIONS."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FontDialog_Flags_TrueType_Only
+        Set piFontType of (phoDialog(Self)) to TRUETYPE_FONTTYPE
+        Send AssertFlags CF_TTONLY "piFontType with TRUETYPE_FONTTYPE adds CF_TTONLY."
+    End_Procedure
+
+    // Two options with one flag between them (CF_NOOEMFONTS is CF_NOVECTORFONTS): it is there once.
+    { Published = True }
+    Procedure Test_FontDialog_Flags_Of_Two_Options_Are_Combined
+        Set pbNoOEMFonts of (phoDialog(Self)) to True
+        Set pbNoVectorFonts of (phoDialog(Self)) to True
+        Set pbEffects of (phoDialog(Self)) to True
+        Send AssertFlags (CF_NOVECTORFONTS ior CF_EFFECTS) "The flag two options share, and the third option's."
+    End_Procedure
+
+    // *** What goes to Windows ***
+
+    { Published = True }
+    Procedure Test_FontDialog_Hands_Windows_The_Properties
+        Handle hoDialog
+        tChooseFont tAsked
+        tRDCLogFontW tFont
+
+        Get phoDialog to hoDialog
+        Set piPointSize of hoDialog to 120
+        Set piRGBColors of hoDialog to 65280
+        Set piFontType of hoDialog to BOLD_FONTTYPE
+        Set piSizeMin of hoDialog to 8
+        Set piSizeMax of hoDialog to 24
+        Set piWidth of hoDialog to 7
+        Set piEscapement of hoDialog to 100
+        Set piOrientation of hoDialog to 200
+        Set piWeight of hoDialog to 600
+        Set pbItalic of hoDialog to True
+        Set pbUnderline of hoDialog to False
+        Set pbStrikeOut of hoDialog to True
+        Set piCharSet of hoDialog to GREEK_CHARSET
+        Set piOutPrecision of hoDialog to OUT_TT_PRECIS
+        Set piClipPrecision of hoDialog to CLIP_EMBEDDED
+        Set piQuality of hoDialog to PROOF_QUALITY
+        Set piFamily of hoDialog to FF_MODERN
+        Set piPitch of hoDialog to FIXED_PITCH
+        Set psFaceName of hoDialog to "Consolas"
+        Get FontTestAsked to tAsked
+        Get ptAskedFont to tFont
+        Send AssertIAreEqual 1 (piCalls(Self)) "Windows is asked once."
+        Send AssertIAreEqual (SizeOfType(tChooseFont)) tAsked.lStructSize "lStructSize"
+        Send AssertIAreEqual 120 tAsked.iPointSize "iPointSize"
+        Send AssertIAreEqual 65280 tAsked.rgbColors "rgbColors"
+        Send AssertIAreEqual BOLD_FONTTYPE tAsked.nFontType "nFontType"
+        Send AssertIAreEqual 8 tAsked.nSizeMin "nSizeMin"
+        Send AssertIAreEqual 24 tAsked.nSizeMax "nSizeMax"
+        Send AssertIAreEqual 7 tFont.lfWidth "lfWidth"
+        Send AssertIAreEqual 100 tFont.lfEscapement "lfEscapement"
+        Send AssertIAreEqual 200 tFont.lfOrientation "lfOrientation"
+        Send AssertIAreEqual 600 tFont.lfWeight "lfWeight"
+        Send AssertIAreEqual 1 tFont.lfItalic "lfItalic"
+        Send AssertIAreEqual 0 tFont.lfUnderline "lfUnderline"
+        Send AssertIAreEqual 1 tFont.lfStrikeOut "lfStrikeOut"
+        Send AssertIAreEqual GREEK_CHARSET tFont.lfCharSet "lfCharSet"
+        Send AssertIAreEqual OUT_TT_PRECIS tFont.lfOutPrecision "lfOutPrecision"
+        Send AssertIAreEqual CLIP_EMBEDDED tFont.lfClipPrecision "lfClipPrecision"
+        Send AssertIAreEqual PROOF_QUALITY tFont.lfQuality "lfQuality"
+        Send AssertIAreEqual (FF_MODERN ior FIXED_PITCH) tFont.lfPitchAndFamily "The family and the pitch in one byte."
+        Send AssertSAreEqual "Consolas" (RDCLogFontWFaceName(tFont)) "lfFaceName"
+    End_Procedure
+
+    // *** The height: points outside, pixels - as a negative number - inside ***
+
+    // 72 points are one inch, so the pixels are the screen's own number of pixels in an inch.
+    { Published = True }
+    Procedure Test_FontDialog_A_Height_In_Points_Goes_As_Pixels
+        tRDCLogFontW tFont
+        Integer iPixelsPerInch
+
+        Move (WinAPI_GetDeviceCaps(WinAPI_GetDc(0), LOGPIXELSY)) to iPixelsPerInch
+        Set piHeight of (phoDialog(Self)) to 72
+        Get FontTestAskedFont to tFont
+        Send AssertIAreEqual (0 - iPixelsPerInch) tFont.lfHeight "72 points."
+        Send AssertIAreEqual 72 (piHeight(phoDialog(Self))) "And 72 points again once the user chose OK."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FontDialog_Height_Zero_Stays_Zero
+        tRDCLogFontW tFont
+
+        Set piHeight of (phoDialog(Self)) to 0
+        Get FontTestAskedFont to tFont
+        Send AssertIAreEqual 0 tFont.lfHeight "0 is Windows' own default height."
+        Send AssertIAreEqual 0 (piHeight(phoDialog(Self))) "And it is 0 afterwards."
+    End_Procedure
+
+    // A negative height is in pixels already: it goes as it is, and comes back in points.
+    { Published = True }
+    Procedure Test_FontDialog_A_Negative_Height_Is_Pixels_Already
+        tRDCLogFontW tFont
+        Integer iPixelsPerInch
+
+        Move (WinAPI_GetDeviceCaps(WinAPI_GetDc(0), LOGPIXELSY)) to iPixelsPerInch
+        Set piHeight of (phoDialog(Self)) to (0 - iPixelsPerInch)
+        Get FontTestAskedFont to tFont
+        Send AssertIAreEqual (0 - iPixelsPerInch) tFont.lfHeight "Not turned into pixels a second time."
+        Send AssertIAreEqual 72 (piHeight(phoDialog(Self))) "One inch is 72 points."
+    End_Procedure
+
+    // The user opens the dialog and chooses OK without a change, for each usual size.
+    { Published = True }
+    Procedure Test_FontDialog_OK_Without_A_Change_Keeps_The_Size
+        Integer iSize iVoid
+        String sWrong
+
+        For iSize from 8 to 14
+            Set piHeight of (phoDialog(Self)) to iSize
+            Get FontTestAsk to iVoid
+            If (piHeight(phoDialog(Self)) <> iSize) Begin
+                Move (sWrong + String(iSize) + "->" + String(piHeight(phoDialog(Self))) + " ") to sWrong
+            End
+        Loop
+        Send AssertSAreEqual "" sWrong "The sizes that changed, before->after."
+    End_Procedure
+
+    // An owner that is no window: there is no device context, so nothing to turn points into pixels with.
+    { Published = True }
+    Procedure Test_FontDialog_Without_A_Device_Context_The_Height_Stays
+        tRDCLogFontW tFont
+        tChooseFont tAsked
+
+        Set phTestOwner of (phoDialog(Self)) to 1
+        Set piHeight of (phoDialog(Self)) to 12
+        Get FontTestAskedFont to tFont
+        Get ptAsked to tAsked
+        Send AssertIAreEqual 1 tAsked.hwndOwner "The owner goes to Windows."
+        Send AssertIAreEqual 12 tFont.lfHeight "Points, as they are."
+        Set piHeight of (phoDialog(Self)) to -13
+        Get FontTestAskedFont to tFont
+        Send AssertIAreEqual -13 tFont.lfHeight "Pixels, as they are."
+        Send AssertIAreEqual -13 (piHeight(phoDialog(Self))) "Not turned into points afterwards either."
+    End_Procedure
+
+    // *** The weight: 0 to 1000 ***
+
+    Procedure AssertWeight Integer iWeight Integer iExpected
+        tRDCLogFontW tFont
+        Set piWeight of (phoDialog(Self)) to iWeight
+        Get FontTestAskedFont to tFont
+        Send AssertIAreEqual iExpected tFont.lfWeight ("piWeight" * String(iWeight))
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FontDialog_A_Weight_In_The_Range_Goes_As_It_Is
+        Send AssertWeight 0 0
+        Send AssertWeight 1000 1000
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FontDialog_A_Weight_Above_1000_Becomes_Regular
+        Send AssertWeight 1001 FW_REGULAR
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FontDialog_A_Weight_Below_Zero_Becomes_Regular
+        Send AssertWeight -1 FW_REGULAR
+    End_Procedure
+
+    // *** The face name ***
+
+    { Published = True }
+    Procedure Test_FontDialog_The_Face_Name_Is_Cut_And_Trimmed
+        tRDCLogFontW tFont
+
+        Set psFaceName of (phoDialog(Self)) to (Repeat("A", 40))
+        Get FontTestAskedFont to tFont
+        Send AssertSAreEqual (Repeat("A", 31)) (RDCLogFontWFaceName(tFont)) "31 letters go."
+        Set psFaceName of (phoDialog(Self)) to "  Arial  "
+        Get FontTestAskedFont to tFont
+        Send AssertSAreEqual "Arial" (RDCLogFontWFaceName(tFont)) "Without the spaces around it."
+        Set psFaceName of (phoDialog(Self)) to ""
+        Get FontTestAskedFont to tFont
+        Send AssertSAreEqual "" (RDCLogFontWFaceName(tFont)) "No name."
+    End_Procedure
+
+    // *** The user chose OK ***
+
+    { Published = True }
+    Procedure Test_FontDialog_OK_Takes_Over_What_The_User_Chose
+        Handle hoDialog
+        Integer iResult iHeight
+
+        Get phoDialog to hoDialog
+        Set phTestOwner of hoDialog to 1       // no device context: the height comes back as Windows gave it
+        Set pbUserChanges to True
+        Get FontTestAsk to iResult
+        Get piHeight of hoDialog to iHeight
+        Send AssertIAreEqual 1 iResult "True."
+        Send AssertIAreEqual -48 iHeight "piHeight"
+        Send AssertIAreEqual 5 (piWidth(hoDialog)) "piWidth"
+        Send AssertIAreEqual 900 (piEscapement(hoDialog)) "piEscapement"
+        Send AssertIAreEqual 450 (piOrientation(hoDialog)) "piOrientation"
+        Send AssertIAreEqual 700 (piWeight(hoDialog)) "piWeight"
+        Send Assert (pbItalic(hoDialog) = True) "pbItalic"
+        Send Assert (pbUnderline(hoDialog) = True) "pbUnderline"
+        Send Assert (pbStrikeOut(hoDialog) = True) "pbStrikeOut"
+        Send AssertIAreEqual 238 (piCharSet(hoDialog)) "piCharSet"
+        Send AssertIAreEqual 3 (piOutPrecision(hoDialog)) "piOutPrecision"
+        Send AssertIAreEqual 1 (piClipPrecision(hoDialog)) "piClipPrecision"
+        Send AssertIAreEqual 4 (piQuality(hoDialog)) "piQuality"
+        Send AssertIAreEqual FIXED_PITCH (piPitch(hoDialog)) "piPitch, the two lowest bits of 49."
+        Send AssertIAreEqual FF_MODERN (piFamily(hoDialog)) "piFamily, the others."
+        Send AssertSAreEqual "Courier New" (psFaceName(hoDialog)) "psFaceName"
+        Send AssertIAreEqual 360 (piPointSize(hoDialog)) "piPointSize"
+        Send AssertIAreEqual 255 (piRGBColors(hoDialog)) "piRGBColors"
+        Send AssertIAreEqual BOLD_FONTTYPE (piFontType(hoDialog)) "piFontType"
+        Send AssertIAreEqual 6 (piSizeMin(hoDialog)) "piSizeMin"
+        Send AssertIAreEqual 72 (piSizeMax(hoDialog)) "piSizeMax"
+    End_Procedure
+
+    // *** Windows refused ***
+    //
+    // The codes are Windows' own, each brought about by what is wrong in the CHOOSEFONT. FontDialog has texts for eight
+    // more that nothing here brings about: Windows answers a missing template or instance with CDERR_FINDRESFAILURE, not
+    // CDERR_NOTEMPLATE or CDERR_NOHINSTANCE, and the others need Windows to be out of memory or a damaged resource.
+
+    // FontDialog with the CHOOSEFONT spoilt: the result, and the errors reported meanwhile in iErrors and sText.
+    Function FontTestRefused Integer iSpoil Boolean bReport Integer ByRef iErrors String ByRef sText Returns Integer
+        Handle hoErrors
+        Integer iResult iSavedErrors
+
+        Get Create (RefClass(cRDCFontTestErrors)) to hoErrors
+        Set piAnswer to CI_FontTestRefuse
+        Set piSpoil to iSpoil
+        Set pbReportErrors of (phoDialog(Self)) to bReport
+        Move Error_Object_Id to iSavedErrors
+        Move hoErrors to Error_Object_Id
+        Get FontTestAsk to iResult
+        Move iSavedErrors to Error_Object_Id
+        Get piErrors of hoErrors to iErrors
+        Get psErrorText of hoErrors to sText
+        Send Destroy of hoErrors
+        Function_Return iResult
+    End_Function
+
+    Procedure AssertReported Integer iSpoil Integer iExpected String sExpected
+        Integer iResult iErrors
+        String sText
+
+        Get FontTestRefused iSpoil True (&iErrors) (&sText) to iResult
+        Send AssertIAreEqual iExpected iResult "The code of Windows is the result."
+        Send AssertIAreEqual 1 iErrors "One error is reported."
+        Send AssertSAreEqual sExpected sText "The text that belongs to the code."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FontDialog_Reports_A_Wrong_Struct_Size
+        Send AssertReported CI_FontTestSpoilSize CDERR_STRUCTSIZE C_$CDERR_STRUCTSIZE
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FontDialog_Reports_A_Missing_Hook
+        Send AssertReported CI_FontTestSpoilHook CDERR_NOHOOK C_$CDERR_NOHOOK
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FontDialog_Reports_A_Template_It_Cannot_Lock
+        Send AssertReported CI_FontTestSpoilResource CDERR_LOCKRESFAILURE C_$CDERR_LOCKRESFAILURE
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FontDialog_Reports_A_Template_That_Is_Not_There
+        Send AssertReported CI_FontTestSpoilName CDERR_FINDRESFAILURE C_$CDERR_FINDRESFAILURE
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FontDialog_Reports_An_Owner_That_Is_No_Window
+        Send AssertReported CI_FontTestSpoilOwner CDERR_DIALOGFAILURE C_$CDERR_DIALOGFAILURE
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FontDialog_Reports_Nothing_When_Switched_Off
+        Integer iResult iErrors
+        String sText
+
+        Get FontTestRefused CI_FontTestSpoilSize False (&iErrors) (&sText) to iResult
+        Send AssertIAreEqual CDERR_STRUCTSIZE iResult "The code is the result all the same."
+        Send AssertIAreEqual 0 iErrors "pbReportErrors is False."
+    End_Procedure
+
+    // CFERR_MAXLESSTHANMIN is none of the codes FontDialog has a text for.
+    { Published = True }
+    Procedure Test_FontDialog_A_Code_Without_A_Text_Is_Only_Returned
+        Integer iResult iErrors
+        String sText
+
+        Get FontTestRefused 0 True (&iErrors) (&sText) to iResult
+        Send AssertIAreEqual CI_FontTestMaxLessThanMin iResult "The code of Windows."
+        Send AssertIAreEqual 0 iErrors "No error is reported."
+    End_Procedure
+
+    // Every call takes a device context of the screen; Windows wants it back (ReleaseDC).
+    { Published = True }
+    Procedure Test_FontDialog_Gives_The_Device_Context_Back
+        Integer iCall iVoid iBefore iAfter
+
+        Get FontTestAsk to iVoid
+        Move (RDCFontTest_GetGuiResources(RDCFontTest_GetCurrentProcess(), 0)) to iBefore
+        For iCall from 1 to 20
+            Get FontTestAsk to iVoid
+        Loop
+        Move (RDCFontTest_GetGuiResources(RDCFontTest_GetCurrentProcess(), 0)) to iAfter
+        Send Assert (iAfter < (iBefore + 20)) ("GDI objects before 20 calls and after them:" * String(iBefore) * String(iAfter))
+    End_Procedure
+
+End_Object
+#ENDIF
