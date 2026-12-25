@@ -2,15 +2,18 @@
 // and _RunHidden, the helper KillProcess starts taskkill with: a program that is never looked at again, with no window.
 //
 // UnitTestProcesses.pkg stands in for CreateProcessW: this fixture is told of each start, and can have it refused.
-// The only program that really runs is cmd.exe, which ends by itself, within about a second.
+// The programs that really run are cmd.exe and ping.exe: they end by themselves within a second or so, but for the
+// ones KillProcess has to end, which would take twenty seconds.
 Use DFUnit\Fixturing\Fixture.pkg
 Use UnitTestProcesses.pkg     // first: its stand-ins must be there before StartProg.pkg brings Windows' own
 Use StartProg.pkg
+Use vWin32fh.pkg
 Use cRDCAsyncProcess.pkg
 
 External_Function UTAsync_OpenProcess "OpenProcess" Kernel32.dll DWord dwAccess Integer bInherit DWord dwProcessId Returns Handle
 External_Function UTAsync_WaitForSingleObject "WaitForSingleObject" Kernel32.dll Handle hObject DWord dwMilliseconds Returns DWord
 External_Function UTAsync_CloseHandle "CloseHandle" Kernel32.dll Handle hObject Returns Integer
+External_Function UTAsync_DeleteFile "DeleteFileW" Kernel32.dll Pointer lpFileName Returns Integer
 
 Object oRDCAsyncProcess_Tests is a cTestFixture
     Set psTestFixtureName to "cRDCAsyncProcess - a program started and watched, or forgotten"
@@ -353,6 +356,352 @@ Object oRDCAsyncProcess_Tests is a cTestFixture
         Send CleanUp of hoSubject
         Send AssertIAreEqual 11 (piAsyncStarts(Self)) "All of them were asked for."
         Send Assert (iAfter - iBefore < 10) ("Open handles before and after ten starts:" * String(iBefore) * String(iAfter))
+    End_Procedure
+
+    // *** ProcessExitCode ***
+
+    // Runs cmd.exe until it ends with iCode, and gives what ProcessExitCode says. -99: it did not start, or did not end.
+    Function AsyncExitCodeOf Integer iCode Returns Integer
+        Boolean bStarted
+        Integer iWait iExitCode
+        Handle hoSubject
+
+        Get phoAsyncSubject to hoSubject
+        Set pbAsyncLetItStart to True
+        Move -99 to iExitCode
+        Get StartProcess of hoSubject "cmd.exe" ("/c exit" * String(iCode)) "." False to bStarted
+        If (bStarted) Begin
+            Move (UTAsync_WaitForSingleObject(phProcess(hoSubject), 10000)) to iWait
+            If (iWait = 0) Begin
+                Get ProcessExitCode of hoSubject to iExitCode
+            End
+        End
+        Send CleanUp of hoSubject
+        Function_Return iExitCode
+    End_Function
+
+    { Published = True }
+    Procedure Test_ProcessExitCode_Nothing_Was_Started
+        Integer iExitCode
+
+        Get ProcessExitCode of (phoAsyncSubject(Self)) to iExitCode
+        Send AssertIAreEqual -1 iExitCode "There is no program to ask."
+    End_Procedure
+
+    // This test program itself stands for one that runs: its own handle needs no closing.
+    { Published = True }
+    Procedure Test_ProcessExitCode_While_The_Program_Runs
+        Integer iExitCode
+
+        Set phProcess of (phoAsyncSubject(Self)) to (UT_GetCurrentProcess())
+        Get ProcessExitCode of (phoAsyncSubject(Self)) to iExitCode
+        Set phProcess of (phoAsyncSubject(Self)) to 0
+        Send AssertIAreEqual -1 iExitCode "Not 259, which is what Windows says for a program that runs."
+    End_Procedure
+
+    // Windows answers the second time: the -1 came from the call that failed, not from the program.
+    { Published = True }
+    Procedure Test_ProcessExitCode_Windows_Cannot_Read_It
+        Boolean bStarted
+        Integer iWait iFails iAnswers
+        Handle hoSubject
+
+        Get phoAsyncSubject to hoSubject
+        Set pbAsyncLetItStart to True
+        Move -99 to iFails
+        Move -99 to iAnswers
+        Get StartProcess of hoSubject "cmd.exe" "/c exit 42" "." False to bStarted
+        If (bStarted) Begin
+            Move (UTAsync_WaitForSingleObject(phProcess(hoSubject), 10000)) to iWait
+            Move 1 to giUnitTestExitCodeFails
+            Get ProcessExitCode of hoSubject to iFails
+            Move 0 to giUnitTestExitCodeFails
+            Get ProcessExitCode of hoSubject to iAnswers
+        End
+        Send CleanUp of hoSubject
+        Send AssertIAreEqual -1 iFails "There is no code to give."
+        Send AssertIAreEqual 42 iAnswers "The next call gives it."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ProcessExitCode_Zero_Is_An_Answer
+        Send AssertIAreEqual 0 (AsyncExitCodeOf(Self, 0)) "The program went well: not the -1 of a program that runs."
+    End_Procedure
+
+    // The four bytes of the code go through a string: bytes above 127, and more bytes than one, must come out as they were.
+    { Published = True }
+    Procedure Test_ProcessExitCode_Codes_Above_127
+        Send AssertIAreEqual 200 (AsyncExitCodeOf(Self, 200)) "One byte, above 127."
+        Send AssertIAreEqual 255 (AsyncExitCodeOf(Self, 255)) "The largest one byte holds."
+        Send AssertIAreEqual 256 (AsyncExitCodeOf(Self, 256)) "One more: it needs the second byte."
+        Send AssertIAreEqual 70000 (AsyncExitCodeOf(Self, 70000)) "Three bytes."
+    End_Procedure
+
+    // 0xC0000005, what Windows gives for a program that crashed on an access violation.
+    { Published = True }
+    Procedure Test_ProcessExitCode_Of_A_Program_That_Crashed
+        Send AssertIAreEqual -1073741819 (AsyncExitCodeOf(Self, -1073741819)) "All four bytes, as a negative number."
+    End_Procedure
+
+
+    // *** IsProcessRunning ***
+
+    // This test program itself stands for one that runs: its own handle needs no closing.
+    Procedure AsyncTakeOwnProcess
+        Set phProcess of (phoAsyncSubject(Self)) to (UT_GetCurrentProcess())
+        Set pbActive of (phoAsyncSubject(Self)) to True
+    End_Procedure
+
+    Function AsyncIsRunning Returns Boolean
+        Boolean bRunning
+
+        Get IsProcessRunning of (phoAsyncSubject(Self)) to bRunning
+        Function_Return bRunning
+    End_Function
+
+    { Published = True }
+    Procedure Test_IsProcessRunning_Nothing_Was_Started
+        Send AssertFalse (AsyncIsRunning(Self)) "There is no program."
+    End_Procedure
+
+    // It needs both: that a program was started, and the handle of it.
+    { Published = True }
+    Procedure Test_IsProcessRunning_Needs_The_Handle_And_The_State
+        Boolean bBoth bNoState bNoHandle
+
+        Send AsyncTakeOwnProcess
+        Get AsyncIsRunning to bBoth
+        Set pbActive of (phoAsyncSubject(Self)) to False
+        Get AsyncIsRunning to bNoState
+        Set pbActive of (phoAsyncSubject(Self)) to True
+        Set phProcess of (phoAsyncSubject(Self)) to 0
+        Get AsyncIsRunning to bNoHandle
+        Set pbActive of (phoAsyncSubject(Self)) to False
+        Send Assert bBoth "With both, the program runs."
+        Send AssertFalse bNoState "The handle alone, of a program that does run."
+        Send AssertFalse bNoHandle "The state alone."
+    End_Procedure
+
+    // The program still runs, but a caller that polls must not wait for ever for an answer Windows does not give.
+    { Published = True }
+    Procedure Test_IsProcessRunning_Windows_Cannot_Read_The_Exit_Code
+        Boolean bFails bAnswers
+
+        Send AsyncTakeOwnProcess
+        Move 1 to giUnitTestExitCodeFails
+        Get AsyncIsRunning to bFails
+        Move 0 to giUnitTestExitCodeFails
+        Get AsyncIsRunning to bAnswers
+        Set phProcess of (phoAsyncSubject(Self)) to 0
+        Set pbActive of (phoAsyncSubject(Self)) to False
+        Send AssertFalse bFails "The call that failed."
+        Send Assert bAnswers "The next call sees that it runs."
+    End_Procedure
+
+    // The caller has not sent CleanUp yet, so the object still has the handle and pbActive.
+    { Published = True }
+    Procedure Test_IsProcessRunning_The_Program_Has_Ended
+        Boolean bStarted bRunning bActive
+        Integer iWait
+        Handle hoSubject
+
+        Get phoAsyncSubject to hoSubject
+        Set pbAsyncLetItStart to True
+        Move True to bRunning
+        Move -1 to iWait
+        Get StartProcess of hoSubject "cmd.exe" "/c exit 0" "." False to bStarted
+        If (bStarted) Begin
+            Move (UTAsync_WaitForSingleObject(phProcess(hoSubject), 10000)) to iWait
+            Get AsyncIsRunning to bRunning
+        End
+        Get pbActive of hoSubject to bActive
+        Send CleanUp of hoSubject
+        Send AssertIAreEqual 0 iWait "It ended within ten seconds."
+        Send AssertFalse bRunning "It has an exit code, so it does not run."
+        Send Assert bActive "The object is not cleaned up by the question: that is for the caller."
+    End_Procedure
+
+    // *** KillProcess ***
+
+    // Starts a program that would take twenty seconds, alone: ping has no child. The next start is taskkill's.
+    Function AsyncStartLongOne Returns Boolean
+        Boolean bStarted
+
+        Set pbAsyncLetItStart to True
+        Get StartProcess of (phoAsyncSubject(Self)) "ping.exe" "-n 21 127.0.0.1" "." False to bStarted
+        Function_Return bStarted
+    End_Function
+
+    // Whether the program of the object ends within ten seconds.
+    Function AsyncEnds Returns Boolean
+        Handle hProcess
+
+        Get phProcess of (phoAsyncSubject(Self)) to hProcess
+        If (hProcess = 0) Begin
+            Function_Return False
+        End
+        Function_Return (UTAsync_WaitForSingleObject(hProcess, 10000) = 0)
+    End_Function
+
+    // It needs both: that a program was started, and the handle of it.
+    { Published = True }
+    Procedure Test_KillProcess_Nothing_To_End
+        Handle hoSubject
+
+        Get phoAsyncSubject to hoSubject
+        Send KillProcess of hoSubject 7
+        Send AssertIAreEqual 0 (piAsyncStarts(Self)) "Nothing was started, so nothing is ended."
+        Set pbActive of hoSubject to True
+        Send KillProcess of hoSubject 7
+        Set pbActive of hoSubject to False
+        Send AssertIAreEqual 0 (piAsyncStarts(Self)) "The state alone: there is no handle."
+    End_Procedure
+
+    // The program runs, but it is not the object's any more.
+    { Published = True }
+    Procedure Test_KillProcess_A_Handle_Without_The_State
+        Boolean bStarted
+        Integer iWait iVoid
+        Handle hoSubject
+
+        Get phoAsyncSubject to hoSubject
+        Get AsyncStartLongOne to bStarted
+        Set pbActive of hoSubject to False
+        Send KillProcess of hoSubject 7
+        Move -1 to iWait
+        If (bStarted) Begin
+            Move (UTAsync_WaitForSingleObject(phProcess(hoSubject), 500)) to iWait
+            Move (TerminateProcessEf(phProcess(hoSubject), 0)) to iVoid
+        End
+        Send CleanUp of hoSubject
+        Send AssertIAreEqual 258 iWait "WAIT_TIMEOUT: half a second later it still ran."
+        Send AssertIAreEqual 1 (piAsyncStarts(Self)) "taskkill was not started."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_KillProcess_Has_Taskkill_End_It
+        Boolean bStarted bEnded bRunning
+        Integer iPid
+        Handle hoSubject
+
+        Get phoAsyncSubject to hoSubject
+        Get AsyncStartLongOne to bStarted
+        Move (GetProcessIdEf(phProcess(hoSubject))) to iPid
+        Send KillProcess of hoSubject 1
+        Get AsyncEnds to bEnded
+        Get IsProcessRunning of hoSubject to bRunning
+        Send CleanUp of hoSubject
+        Send Assert bStarted "The program started."
+        Send AssertSAreEqual ('"taskkill.exe" /F /T /PID ' + String(iPid)) (psAsyncCmdLine(Self)) "The program and what it started."
+        Send Assert bEnded "It is gone long before its twenty seconds."
+        Send AssertFalse bRunning "A caller that polls sees that."
+    End_Procedure
+
+    // cmd.exe starts a second one, which holds the output file open: only when that one is gone too can the file go.
+    { Published = True }
+    Procedure Test_KillProcess_Ends_What_The_Program_Started_Too
+        String sFolder sName
+        WString wUp wHeld
+        Integer iTry iVoid iHeld iGone
+        Boolean bStarted bUp bEnded
+        Handle hoSubject
+
+        Get phoAsyncSubject to hoSubject
+        Get vGetTempPath to sFolder
+        Get vFolderFormat sFolder to sFolder
+        Move ("UTKillTree" + String(UT_GetCurrentProcessId())) to sName
+        Move (sFolder + sName + ".up") to wUp
+        Move (sFolder + sName + ".held") to wHeld
+        Set pbAsyncLetItStart to True
+        Get StartProcess of hoSubject "cmd.exe" ('/c cmd /c "echo up>' + sName + '.up& ping -n 13 127.0.0.1 >nul" >' + sName + '.held') sFolder False to bStarted
+        Move False to bUp
+        For iTry from 1 to 50
+            If (bUp = False) Begin
+                Move (SleepEf(100)) to iVoid
+                Move (vFilePathExists(sFolder + sName + ".up")) to bUp
+            End
+        Loop
+        Move (UTAsync_DeleteFile(AddressOf(wHeld))) to iHeld
+        Send KillProcess of hoSubject 1
+        Get AsyncEnds to bEnded
+        Move 0 to iGone
+        For iTry from 1 to 50
+            If (iGone = 0) Begin
+                Move (UTAsync_DeleteFile(AddressOf(wHeld))) to iGone
+                If (iGone = 0) Begin
+                    Move (SleepEf(100)) to iVoid
+                End
+            End
+        Loop
+        Move (UTAsync_DeleteFile(AddressOf(wUp))) to iVoid
+        Send CleanUp of hoSubject
+        Send Assert bUp "The second program ran."
+        Send AssertIAreEqual 0 iHeld "It held the file."
+        Send Assert bEnded "The first one is gone."
+        Send Assert (iGone <> 0) "And so is the second: nothing holds the file."
+    End_Procedure
+
+    // taskkill cannot be started: the program itself is ended all the same.
+    { Published = True }
+    Procedure Test_KillProcess_Without_Taskkill
+        Boolean bStarted bEnded
+        Integer iExitCode
+        Handle hoSubject
+
+        Get phoAsyncSubject to hoSubject
+        Get AsyncStartLongOne to bStarted
+        Set pbAsyncLetItStart to False
+        Send KillProcess of hoSubject 7
+        Get AsyncEnds to bEnded
+        Get ProcessExitCode of hoSubject to iExitCode
+        Send CleanUp of hoSubject
+        Send AssertIAreEqual 2 (piAsyncStarts(Self)) "taskkill was tried first."
+        Send Assert bEnded "The program is gone."
+        Send AssertIAreEqual 7 iExitCode "With the code that was asked for."
+    End_Procedure
+
+    // A handle that may end the program but not ask Windows about it gives no process id, so there is none for
+    // taskkill. 1048577 is PROCESS_TERMINATE and SYNCHRONIZE.
+    { Published = True }
+    Procedure Test_KillProcess_Without_A_Process_Id
+        Boolean bStarted bEnded
+        Integer iExitCode iPid iVoid
+        Handle hoSubject hFull hLimited
+
+        Get phoAsyncSubject to hoSubject
+        Get AsyncStartLongOne to bStarted
+        Get phProcess of hoSubject to hFull
+        Move (UTAsync_OpenProcess(1048577, 0, GetProcessIdEf(hFull))) to hLimited
+        Move (GetProcessIdEf(hLimited)) to iPid
+        Set phProcess of hoSubject to hLimited
+        Send KillProcess of hoSubject 7
+        Set phProcess of hoSubject to hFull
+        Get AsyncEnds to bEnded
+        Get ProcessExitCode of hoSubject to iExitCode
+        Send CleanUp of hoSubject
+        If (hLimited <> 0) Begin
+            Move (UTAsync_CloseHandle(hLimited)) to iVoid
+        End
+        Send AssertIAreEqual 0 iPid "Windows gives no id for this handle."
+        Send AssertIAreEqual 1 (piAsyncStarts(Self)) "taskkill was not started."
+        Send Assert bEnded "The program is gone."
+        Send AssertIAreEqual 7 iExitCode "With the code that was asked for."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_KillProcess_Reports_The_Code_It_Is_Given
+        Boolean bStarted bEnded
+        Integer iExitCode
+        Handle hoSubject
+
+        Get phoAsyncSubject to hoSubject
+        Get AsyncStartLongOne to bStarted
+        Send KillProcess of hoSubject 7
+        Get AsyncEnds to bEnded
+        Get ProcessExitCode of hoSubject to iExitCode
+        Send CleanUp of hoSubject
+        Send Assert bEnded "The program is gone."
+        Send AssertIAreEqual 7 iExitCode "The code the caller gave."
     End_Procedure
 
 End_Object

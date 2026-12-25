@@ -841,3 +841,126 @@ Object oRDCFontDialog_StandInTests is a cTestFixture
 
 End_Object
 #ENDIF
+
+// Stands in for a panel or a control: Container_Handle is the window it says it has, 0 for none.
+Class cRDCFontTestWindow is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Handle phTestWindow 0
+        Property Integer piAsked 0
+    End_Procedure
+
+    Function Container_Handle Returns Handle
+        Set piAsked to (piAsked(Self) + 1)
+        Function_Return (phTestWindow(Self))
+    End_Function
+
+    // Set Main_Window asks for it.
+    Function Window_Handle Returns Handle
+        Function_Return 0
+    End_Function
+End_Class
+
+// The numbers for the windows are made up: OwnerHandle only passes them on.
+Object oRDCFontDialog_OwnerTests is a cTestFixture
+    Set psTestFixtureName to "cRDCFontDialog - the window that owns the dialog"
+
+    Property Handle phoOwnDialog 0
+    Property Handle phoOwnSavedMain 0
+    // Three objects, each inside the one before.
+    Property Handle phoOwnOuter 0
+    Property Handle phoOwnMiddle 0
+    Property Handle phoOwnInner 0
+
+    Procedure Setup
+        Handle ho hoMain
+
+        Get Main_Window of Desktop to hoMain
+        Set phoOwnSavedMain to hoMain
+        Get Create (RefClass(cRDCFontDialog)) to ho
+        Set phoOwnDialog to ho
+        Get Create (RefClass(cRDCFontTestWindow)) to ho
+        Set phoOwnOuter to ho
+        Get Create of ho (RefClass(cRDCFontTestWindow)) to ho
+        Set phoOwnMiddle to ho
+        Get Create of ho (RefClass(cRDCFontTestWindow)) to ho
+        Set phoOwnInner to ho
+    End_Procedure
+
+    // For no main window, 0, the runtime takes the 0 and then asks object 0 for its window: error 98, expected here.
+    Procedure OwnSetMain Handle hoMain
+        If (hoMain = 0) Begin
+            Send ExpectError 98
+        End
+        Set Main_Window of Desktop to hoMain
+        If (hoMain = 0) Begin
+            Send UnExpectError 98
+        End
+    End_Procedure
+
+    Procedure TearDown
+        Send Destroy of (phoOwnOuter(Self))
+        Send Destroy of (phoOwnDialog(Self))
+    End_Procedure
+
+    // The owner while hoMain is the main window of the program.
+    Function OwnerWithMain Handle hoMain Returns Handle
+        Handle hWnd hoNow
+
+        Send OwnSetMain hoMain
+        Get OwnerHandle of (phoOwnDialog(Self)) to hWnd
+        Send OwnSetMain (phoOwnSavedMain(Self))
+        Get Main_Window of Desktop to hoNow
+        Send AssertIAreEqual (phoOwnSavedMain(Self)) hoNow "The main window is the one it was before the test."
+        Function_Return hWnd
+    End_Function
+
+    { Published = True }
+    Procedure Test_OwnerHandle_The_Main_Window
+        Handle hWnd
+
+        Set phTestWindow of (phoOwnInner(Self)) to 4711
+        Set phTestWindow of (phoOwnMiddle(Self)) to 4712
+        Get OwnerWithMain (phoOwnInner(Self)) to hWnd
+        Send AssertIAreEqual 4711 hWnd "Its own window."
+        Send AssertIAreEqual 0 (piAsked(phoOwnMiddle(Self))) "Its parent is not asked."
+    End_Procedure
+
+    // Two steps up, and no further.
+    { Published = True }
+    Procedure Test_OwnerHandle_The_Nearest_Parent_With_A_Window
+        Handle hWnd
+
+        Set phTestWindow of (phoOwnOuter(Self)) to 4713
+        Get OwnerWithMain (phoOwnInner(Self)) to hWnd
+        Send AssertIAreEqual 4713 hWnd "The window of the outermost."
+        Set phTestWindow of (phoOwnMiddle(Self)) to 4712
+        Get OwnerWithMain (phoOwnInner(Self)) to hWnd
+        Send AssertIAreEqual 4712 hWnd "The one between is nearer."
+    End_Procedure
+
+    // It must end at the Desktop, which has no window either.
+    { Published = True }
+    Procedure Test_OwnerHandle_No_Window_Up_To_The_Desktop
+        Handle hWnd
+
+        Get OwnerWithMain (phoOwnInner(Self)) to hWnd
+        Send AssertIAreEqual 0 hWnd "No owner."
+        Send AssertIAreEqual 1 (piAsked(phoOwnOuter(Self))) "All of them were asked, the outermost too."
+    End_Procedure
+
+    // Without a main window the search starts at the focus. In a console run nothing has the focus, and there is no owner.
+    { Published = True }
+    Procedure Test_OwnerHandle_No_Main_Window
+        Handle hWnd hoFocus hExpected
+
+        Move 0 to hExpected
+        Get Focus of Desktop to hoFocus
+        If (hoFocus > Desktop) Begin
+            Get Container_Handle of hoFocus to hExpected    // the window of the test runner
+        End
+        Get OwnerWithMain 0 to hWnd
+        Send AssertIAreEqual hExpected hWnd "The window with the focus, or none."
+    End_Procedure
+
+End_Object

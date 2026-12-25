@@ -615,6 +615,56 @@ Object oRDCLaunchers_MoreTests is a cTestFixture
         Send Assert (tInfo.hProcess = 0) "There is no handle to close."
     End_Procedure
 
+    // *** CreateProcessWEf, the stand-in for CreateProcessW that these tests lean on (UnitTestProcesses.pkg) ***
+
+    // Calls the stand-in itself, with no window. The result is Windows' own: 0 is a start that failed.
+    Function CallStandIn String sCmdLine tProcessInfo ByRef tInfo Returns Integer
+        tStartInfo tStartup
+        tProcessInfo tStarted
+        WString wCmdLine
+        Integer iResult
+
+        Move (SizeOfType(tStartInfo)) to tStartup.cb
+        Move sCmdLine to wCmdLine
+        Move (CreateProcessWEf(0, AddressOf(wCmdLine), 0, 0, 0, CREATE_NO_WINDOW, 0, 0, AddressOf(tStartup), AddressOf(tStarted))) to iResult
+        Move tStarted to tInfo
+        Function_Return iResult
+    End_Function
+
+    // Every test that watches nothing runs this way: the call goes on to Windows, and this fixture hears nothing of it.
+    { Published = True }
+    Procedure Test_CreateProcessWEf_With_Nobody_To_Tell
+        tProcessInfo tInfo
+        Integer iResult iExitCode iVoid
+
+        Set pbLetItStart to False
+        Move 0 to ghoUnitTestCreateProcess
+        Get CallStandIn "cmd.exe /c exit 42" (&tInfo) to iResult
+        Get WaitForStartedProcess tInfo.hProcess to iExitCode
+        If (tInfo.hProcess <> 0) Begin
+            Move (CloseHandleEf(tInfo.hProcess)) to iVoid
+        End
+        If (tInfo.hThread <> 0) Begin
+            Move (CloseHandleEf(tInfo.hThread)) to iVoid
+        End
+        Send Assert (iResult <> 0) "Windows started it, whatever this fixture would have said."
+        Send AssertIAreEqual 42 iExitCode "It is the program that was asked for."
+        Send AssertIAreEqual 0 (piStarts(Self)) "The fixture was not asked."
+        Send Assert (pdwProcessId(Self) = 0) "Nor told that it started."
+    End_Procedure
+
+    // The fixture says yes and Windows says no: there is no process to tell of.
+    { Published = True }
+    Procedure Test_CreateProcessWEf_Windows_Refuses_What_The_Test_Allows
+        tProcessInfo tInfo
+        Integer iResult
+
+        Get CallStandIn ('"' + psFolder(Self) + '\NoSuchProgram.exe"') (&tInfo) to iResult
+        Send AssertIAreEqual 0 iResult "The answer of Windows comes back."
+        Send AssertIAreEqual 1 (piStarts(Self)) "The fixture was asked first."
+        Send Assert (pdwProcessId(Self) = 0) "And was not told of a process."
+    End_Procedure
+
     // *** gStartProgram ***
 
     // What it asks Windows for. No program starts: the stand-in for CreateProcessW says no.
@@ -990,6 +1040,64 @@ Object oRDCLaunchers_MoreTests is a cTestFixture
         Loop
         Get UnitTestHandleCount to iAfter
         Send Assert (iAfter < (iBefore + 5)) ("Open handles before and after:" * String(iBefore) * String(iAfter))
+    End_Procedure
+
+    // *** EPR_DecodeLine ***
+    // What it makes of bytes that are not UTF-8 is up to the code page of Windows: here 1252, as in oUtf8ToAnsi-Tests.pkg.
+
+    // The text these bytes are for EPR_DecodeLine: numbers with a space between them.
+    Function DecodeBytes String sNumbers Returns String
+        String[] asNumbers
+        UChar[] aBytes
+        Integer iByte
+
+        Move (StrSplitToArray(sNumbers, " ")) to asNumbers
+        For iByte from 0 to (SizeOfArray(asNumbers) - 1)
+            Move asNumbers[iByte] to aBytes[iByte]
+        Loop
+        Function_Return (EPR_DecodeLine(UCharArrayToString(aBytes)))
+    End_Function
+
+    { Published = True }
+    Procedure Test_EPR_DecodeLine_Empty_And_Plain
+        Send AssertSAreEqual "" (EPR_DecodeLine("")) "An empty line."
+        Send AssertSAreEqual "a plain line" (EPR_DecodeLine("a plain line")) "ASCII is the same in every coding."
+    End_Procedure
+
+    // Letters of two, three and four bytes: o-umlaut, the euro sign and a smiling face.
+    { Published = True }
+    Procedure Test_EPR_DecodeLine_UTF8_Stays_As_It_Is
+        Send AssertSAreEqual ("x" + Character(246) + "y") (DecodeBytes(Self, "120 195 182 121")) "Two bytes."
+        Send AssertSAreEqual ("x" + Character(8364) + "y") (DecodeBytes(Self, "120 226 130 172 121")) "Three bytes."
+        Send AssertSAreEqual ("x" + Character(128512) + "y") (DecodeBytes(Self, "120 240 159 152 128 121")) "Four bytes."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_EPR_DecodeLine_The_Code_Page_Of_Windows
+        Send AssertSAreEqual ("x" + Character(246) + "y") (DecodeBytes(Self, "120 246 121")) "An o-umlaut in one byte."
+        Send AssertSAreEqual (Character(8364)) (DecodeBytes(Self, "128")) "A line of one letter, the euro sign."
+    End_Procedure
+
+    // One byte that is not UTF-8 and the whole line is read in the code page, the letters that were UTF-8 too.
+    { Published = True }
+    Procedure Test_EPR_DecodeLine_Not_Quite_UTF8
+        Send AssertSAreEqual (Character(195) + Character(182) + Character(228)) (DecodeBytes(Self, "195 182 228")) "UTF-8 first, then an a-umlaut in one byte."
+        Send AssertSAreEqual ("x" + Character(195)) (DecodeBytes(Self, "120 195")) "A letter that is cut off at the end of the line."
+    End_Procedure
+
+    // One program can write both: each line is read for itself.
+    { Published = True }
+    Procedure Test_EPR_DecodeLine_Each_Line_On_Its_Own
+        UChar[] aBytes
+        String sLines
+
+        Move (StringToUCharArray("a?" + Character(10) + "b??")) to aBytes
+        Move 246 to aBytes[1]       // the code page
+        Move 195 to aBytes[4]       // UTF-8
+        Move 182 to aBytes[5]
+        Send WriteOutputFile aBytes
+        Get OutputOf "/c type output.txt" to sLines
+        Send AssertSAreEqual ("a" + Character(246) + "|b" + Character(246)) sLines "The same letter, in two codings."
     End_Procedure
 
     // *** RDCRunProgramBounded ***

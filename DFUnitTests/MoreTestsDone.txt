@@ -20,3 +20,17 @@ rdclogfontwwithfacename
 globalautocreatenewid
 startprocess
 rdcgridselectedrows
+processexitcode
+checkcollatingsequence
+isprocessrunning
+construct_object    // no test added in 2 rounds of Add more tests
+createprocesswef
+columnstringarray
+killprocess
+epr_decodeline
+ownerhandle
+subrepairallfiles    // no test added in 2 rounds of Add more tests
+oncreatecolumn    // no test added in 2 rounds of Add more tests
+subreindexallfiles    // no test added in 2 rounds of Add more tests
+subrestoredata    // no test added in 2 rounds of Add more tests
+subbackupdata    // no test added in 2 rounds of Add more tests

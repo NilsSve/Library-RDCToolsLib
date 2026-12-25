@@ -18,7 +18,7 @@ Each of these tests shows a bug in the code under test, marked `// Shows a bug:`
 fixed: do not change the test, nor the code, to make it pass - unless the instruction you were started with asks
 you to fix the found bugs. Then, and only then, follow Fixing the found bugs below.
 
-- `Test_RepairDataFlexTable_Returns_True_For_A_Completed_Repair` (DFUnitTests\oDataBaseFunctionsClass-Tests.pkg, line 394) - FLEX_REPAIR_FILE gives 0 whether it could repair the table or not, so the function always returns False.
+- `Test_KillProcess_Reports_The_Code_It_Is_Given` (DFUnitTests\oRDCAsyncProcess-Tests.pkg, line 693) - taskkill gives the program exit code 1, not the iExitCode that KillProcess says it will report.
 
 ### Fixing the found bugs - only when your instruction asks for it
 
@@ -81,16 +81,9 @@ add more tests, for each method:
    marked `// Shows a bug:` - rule 5 of How to fill in a stub. Never change the code under test.
 5. Only these methods in one run: the change stays small enough to review.
 
-1. `SubRepairAllFiles` (class cDatabaseFunctions) - AppSrc\cDataBaseFunctionsClass.pkg, line 470 - 23 decisions, 1 test calls it - its tests: `DFUnitTests\oDataBaseFunctionsClass-Tests.pkg`
-2. `ProcessExitCode` (class cRDCAsyncProcess) - AppSrc\cRDCAsyncProcess.pkg, line 174 - 3 decisions, 1 test calls it - its tests: `DFUnitTests\oRDCAsyncProcess-Tests.pkg`
-3. `OnCreateColumn` (class cCJGridColumnButton) - AppSrc\cRDCCJGridColumnButton.pkg, line 93 - 5 decisions, 4 tests call it - its tests: `DFUnitTests\oRDCCJGridColumnButton-Tests.pkg`
-4. `CheckCollatingSequence` (class cDatabaseFunctions) - AppSrc\cDataBaseFunctionsClass.pkg, line 75 - 5 decisions, 4 tests call it - its tests: `DFUnitTests\oDataBaseFunctionsClass-Tests.pkg`
-5. `IsProcessRunning` (class cRDCAsyncProcess) - AppSrc\cRDCAsyncProcess.pkg, line 150 - 2 decisions, 1 test calls it - its tests: `DFUnitTests\oRDCAsyncProcess-Tests.pkg`
-6. `SubReindexAllFiles` (class cDatabaseFunctions) - AppSrc\cDataBaseFunctionsClass.pkg, line 287 - 22 decisions, no test calls it by name - the tests reach it only through other methods
-7. `SubRestoreData` (class cDatabaseFunctions) - AppSrc\cDataBaseFunctionsClass.pkg, line 887 - 13 decisions, no test calls it by name - the tests reach it only through other methods
-8. `SubBackupData` (class cDatabaseFunctions) - AppSrc\cDataBaseFunctionsClass.pkg, line 776 - 12 decisions, no test calls it by name - the tests reach it only through other methods
-9. `Construct_Object` (class cDbGridContext_mnu) - AppSrc\cRDCDbCJGrid.pkg, line 159 - 6 decisions, no test calls it by name - the tests reach it only through other methods
-10. `Construct_Object` (class cGridContext_mnu) - AppSrc\cRDCCJSelectionGrid.pkg, line 149 - 4 decisions, no test calls it by name - the tests reach it only through other methods
+1. `GetExitCodeProcessEf` - DFUnitTests\UnitTestProcesses.pkg, line 64 - 2 decisions, no test calls it by name - the tests reach it only through other methods
+2. `SkinSort` (class cSkinComboBoxCJMenuItem) - AppSrc\cRDCSkinComboBoxCJMenuItem.pkg, line 32 - 2 decisions, no test calls it by name - the tests reach it only through other methods
+3. `SkinSort` (class cSkinComboBoxCJMenuItem) - AppSrc\cSkinComboBoxCJMenuItem.pkg, line 80 - 2 decisions, no test calls it by name - the tests reach it only through other methods
 
 ## How to fill in a stub
 

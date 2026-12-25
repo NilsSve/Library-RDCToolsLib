@@ -79,6 +79,10 @@ Class cRDCAsyncProcess is a cObject
         Property Handle  phThread    0
         Property Boolean pbActive    False
         Property String  psLastError ""
+        // KillProcess ended the process: the code it was given, which ProcessExitCode reports - taskkill
+        // itself always leaves exit code 1.
+        Property Boolean pbKilled    False
+        Property Integer piKilledExitCode 0
     End_Procedure
 
     // Launches sCommand with sParams in sWorkDir and returns at once: True, with phProcess and phThread
@@ -141,6 +145,7 @@ Class cRDCAsyncProcess is a cObject
         Set phProcess   to ProcessInfo.hProcess
         Set phThread    to ProcessInfo.hThread
         Set pbActive    to True
+        Set pbKilled    to False
         Set psLastError to ""
         Function_Return True
     End_Function
@@ -193,6 +198,9 @@ Class cRDCAsyncProcess is a cObject
         If (iExitCode = STILL_ACTIVE) Begin
             Function_Return -1
         End
+        If (pbKilled(Self)) Begin
+            Function_Return (piKilledExitCode(Self))
+        End
         Function_Return iExitCode
     End_Function
 
@@ -224,6 +232,10 @@ Class cRDCAsyncProcess is a cObject
         // When taskkill is missing or failed to launch: at least the wrapper ends.
         If (bKilled = False) ;
             Move (TerminateProcessEf(hProcess, iExitCode)) to iRet
+
+        // taskkill gives the program exit code 1: ProcessExitCode reports the code asked for instead.
+        Set piKilledExitCode to iExitCode
+        Set pbKilled         to True
     End_Procedure
 
     // Closes the process and thread handles and clears the state. Idempotent.
@@ -242,6 +254,7 @@ Class cRDCAsyncProcess is a cObject
         Set phProcess to 0
         Set phThread  to 0
         Set pbActive  to False
+        Set pbKilled  to False
     End_Procedure
 
     // A short-lived helper (taskkill, say) launched and forgotten, with no console: CREATE_NO_WINDOW, for

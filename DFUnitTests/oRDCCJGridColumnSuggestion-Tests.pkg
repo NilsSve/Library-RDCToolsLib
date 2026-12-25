@@ -124,6 +124,60 @@ Object oRDCCJGridColumnSuggestion_Tests is a cTestFixture
         Send AssertSAreEqual "" sFound "Only Adams is left in the grid."
     End_Procedure
 
+    // *** ColumnStringArray ***
+
+    // What the column gives for the rows of the grid, with a ; between the values.
+    Function CsgColumnValues Returns String
+        String[] asValues
+        Get ColumnStringArray of (phoCsgColumn(Self)) to asValues
+        Function_Return (StrJoinFromArray(asValues, ";"))
+    End_Function
+
+    // The same value twice is there twice, and a small letter sorts as the capital does.
+    { Published = True }
+    Procedure Test_ColumnStringArray_Sorted_And_Every_Row
+        String sValues
+        Send CsgSetRows "Smith;adams;Young;Jones;Smith"
+        Get CsgColumnValues to sValues
+        Send AssertSAreEqual "adams;Jones;Smith;Smith;Young" sValues "Sorted, whatever the case; one value for each row."
+        Send AssertSAreEqual sValues (StrJoinFromArray(psValuesArray(phoCsgColumn(Self)), ";")) "The column keeps the same list."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ColumnStringArray_One_Row
+        String sValues
+        Send CsgSetRows "Smith"
+        Get CsgColumnValues to sValues
+        Send AssertSAreEqual "Smith" sValues "The only value."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ColumnStringArray_The_Column_It_Is
+        String sValues
+        Set piColumnId of (phoCsgColumn(Self)) to 0
+        Get CsgColumnValues to sValues
+        Send AssertSAreEqual "x;x;x;x" sValues "The values of the first column, not of the second."
+        Send AssertSAreEqual "x" (psOrgString(phoCsgColumn(Self))) "And so is the value it keeps of the current row."
+    End_Procedure
+
+    // An empty grid has no current row: the value kept before stays, and no row is read.
+    { Published = True }
+    Procedure Test_ColumnStringArray_No_Rows
+        tDataSourceRow[] NoData
+        String[] asValues asKept
+        Handle ho
+
+        Get phoCsgColumn to ho
+        Get ColumnStringArray of ho to asValues
+        Set psOrgString of ho to "kept"
+        Set DataSource of (phoDataSource(Self)) to NoData
+        Get ColumnStringArray of ho to asValues
+        Get psValuesArray of ho to asKept
+        Send AssertIAreEqual 0 (SizeOfArray(asValues)) "No rows, no values."
+        Send AssertIAreEqual 0 (SizeOfArray(asKept)) "The list of the time before is gone."
+        Send AssertSAreEqual "kept" (psOrgString(ho)) "There is no current row to take a value from."
+    End_Procedure
+
     // *** OnSelectSuggestion ***
 
     // The value is looked for from the first row, and must be the same: False is no "or the next one". The rows stay, and so

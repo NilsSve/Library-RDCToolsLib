@@ -1116,6 +1116,53 @@ Object oDataBaseFunctionsClass_MoreTests2 is a cTestFixture
         Send Assert bOpenAfter "The method opened it."
     End_Procedure
 
+    // The usual start of a program: the table is in the filelist, is not open yet, and has records. The method opens it, finds
+    // the last name twice, and closes it again.
+    { Published = True }
+    Procedure Test_CheckCollatingSequence_Opens_Searches_And_Closes
+        String sOldList sOldPath sCopy sNow
+        Boolean bReady bOpenBefore bOpenAfter bFound bIsCopy
+
+        Send CcsOpenWith "Smith;adams;Young;Jones"
+        Get CcsReady 4 2 to bReady
+        If (CcsIsOpen(Self)) Begin
+            Close CCS_TEST_TABLE
+        End
+        If (not(bReady)) Begin
+            Procedure_Return
+        End
+        Get_Attribute DF_FILELIST_NAME to sOldList
+        Get_Attribute DF_OPEN_PATH to sOldPath
+        Move (psCcsFolder(Self) + "\filelist.cfg") to sCopy
+        CopyFile sOldList to sCopy
+        If (vFilePathExists(sCopy)) Begin
+            Set_Attribute DF_FILELIST_NAME to sCopy
+            Get_Attribute DF_FILELIST_NAME to sNow
+            Move (Lowercase(sNow) = Lowercase(sCopy)) to bIsCopy
+        End
+        // Not a word to the filelist unless it is the copy.
+        If (bIsCopy) Begin
+            Set_Attribute DF_FILE_ROOT_NAME of CCS_TEST_TABLE to "UTCOLLAT"
+            Set_Attribute DF_FILE_LOGICAL_NAME of CCS_TEST_TABLE to "UTCollat"
+            Set_Attribute DF_OPEN_PATH to (psCcsFolder(Self) + ";" + sOldPath)
+            Move (CcsIsOpen(Self)) to bOpenBefore
+            Move False to Found
+            Send CheckCollatingSequence of (phoCcsSubject(Self)) CCS_TEST_TABLE 2
+            Move (Found) to bFound
+            Move (CcsIsOpen(Self)) to bOpenAfter
+            If (bOpenAfter) Begin
+                Close CCS_TEST_TABLE
+            End
+            Set_Attribute DF_OPEN_PATH to sOldPath
+        End
+        Set_Attribute DF_FILELIST_NAME to sOldList
+        Send Assert bIsCopy "The test has a filelist of its own."
+        Send AssertFalse bOpenBefore "The table is not open before the call."
+        Send Assert bFound "The last record was found again."
+        Send AssertFalse bOpenAfter "The table is closed after the search."
+    End_Procedure
+
+
 End_Object
 
 Class cDbCallbackPanel is a cObject
