@@ -9,6 +9,7 @@ Use cRDCDbRichEditor.pkg
 
 Object oRDCDbRichEditor_Tests is a cTestFixture
 
+    // Left: IsEnabled is in a menu object of cRDCDbRichEditor.pkg, which also brings two dialogs; there is no class to test it through (rule 11).
     { Published = True }
     Procedure Test_IsEnabled
         Handle hoSubject

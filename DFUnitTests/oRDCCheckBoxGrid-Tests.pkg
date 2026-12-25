@@ -158,6 +158,137 @@ Object oRDCCheckBoxGrid_Tests is a cTestFixture
 
 End_Object
 
+Class cRfgTestCommandBars is a cObject
+    Function AssignBarId Returns Integer
+        Function_Return 1001
+    End_Function
+
+    Function AssignId Returns Integer
+        Function_Return 1002
+    End_Function
+
+    // An item gives its number back as it is destroyed.
+    Procedure ReleaseId Integer iId
+    End_Procedure
+End_Class
+
+// The ini file, with nothing in it: the default comes back.
+Class cRfgTestIniFile is a cObject
+    Function IniFileValue String sSection String sName String sDefault Returns String
+        Function_Return sDefault
+    End_Function
+End_Class
+
+// The grid of a program: its DoFillGrid puts the rows back that the one of the class deletes.
+Class cRfgTestGrid is a cCheckBoxGrid
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Integer piRfgRows 0
+        Property String psRfgName ""
+    End_Procedure
+
+    Procedure DoFillGrid
+        Integer iRow iRows
+
+        Forward Send DoFillGrid
+        Get piRfgRows to iRows
+        For iRow from 1 to iRows
+            Send Add_Item 0 ""
+            Send Add_Item 0 (psRfgName(Self) + String(iRow))
+        Loop
+    End_Procedure
+End_Class
+
+Object oRDCCheckBoxGrid_Refresh_Tests is a cTestFixture
+    Set psTestFixtureName to "cCheckBoxGrid - RefreshGrid"
+
+    Property Handle phoRfgSavedCommandBars 0
+    Property Handle phoRfgSavedIniFile 0
+    Property Handle phoRfgCommandBars 0
+    Property Handle phoRfgIniFile 0
+    Property Handle phoRfgPanel 0
+    Property Handle phoRfgGrid 0
+
+    // The grid shows three rows of a checkbox and a name: old1, old2 and old3.
+    Procedure Setup
+        Handle ho hoPanel
+
+        Set phoRfgSavedCommandBars to ghoCommandBars
+        Set phoRfgSavedIniFile to ghoProjectIniFile
+        Get Create (RefClass(cRfgTestCommandBars)) to ho
+        Set phoRfgCommandBars to ho
+        Move ho to ghoCommandBars
+        Get Create (RefClass(cRfgTestIniFile)) to ho
+        Set phoRfgIniFile to ho
+        Move ho to ghoProjectIniFile
+        Get Create (RefClass(ModalPanel)) to hoPanel
+        Set phoRfgPanel to hoPanel
+        Get Create of hoPanel (RefClass(cRfgTestGrid)) to ho
+        Set phoRfgGrid to ho
+        Set Line_Width of ho to 2 0
+        Set piRfgRows of ho to 3
+        Set psRfgName of ho to "old"
+        Send DoFillGrid of ho
+    End_Procedure
+
+    Procedure TearDown
+        Send Destroy of (phoRfgPanel(Self))
+        Move (phoRfgSavedCommandBars(Self)) to ghoCommandBars
+        Move (phoRfgSavedIniFile(Self)) to ghoProjectIniFile
+        Send Destroy of (phoRfgCommandBars(Self))
+        Send Destroy of (phoRfgIniFile(Self))
+    End_Procedure
+
+    // The names in the second column.
+    Function RfgNames Returns String
+        Handle hoGrid
+        Integer iItem iItems
+        String sValue sNames
+
+        Get phoRfgGrid to hoGrid
+        Get Item_Count of hoGrid to iItems
+        For iItem from 0 to (iItems - 1)
+            If (Mod(iItem, 2) = 1) Begin
+                Get Value of hoGrid item iItem to sValue
+                Move (sNames + "[" + sValue + "]") to sNames
+            End
+        Loop
+        Function_Return sNames
+    End_Function
+
+    // The user is on iItem, there are iRows rows to fill the grid with now, and RefreshGrid is sent.
+    Procedure AssertRefresh Integer iItem Integer iRows String sExpected String sWhy
+        Handle hoGrid
+
+        Get phoRfgGrid to hoGrid
+        Send AssertSAreEqual "[old1][old2][old3]" (RfgNames(Self)) "The grid before, as the test filled it."
+        Set Current_Item of hoGrid to iItem
+        Send AssertIAreEqual iItem (Current_Item(hoGrid)) "Where the user is before."
+        Set piRfgRows of hoGrid to iRows
+        Set psRfgName of hoGrid to "new"
+        Send RefreshGrid of hoGrid
+        Send AssertSAreEqual sExpected (RfgNames(Self)) sWhy
+        Send AssertIAreEqual 0 (Current_Item(hoGrid)) "The user is on the first row."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_RefreshGrid_Shows_The_New_Rows_Only
+        Send AssertRefresh 4 4 "[new1][new2][new3][new4]" "The old rows are gone, the new ones are there once."
+    End_Procedure
+
+    // Down has no second row to go to.
+    { Published = True }
+    Procedure Test_RefreshGrid_One_Row
+        Send AssertRefresh 4 1 "[new1]" "The only row."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_RefreshGrid_No_Rows_Left
+        Send AssertRefresh 4 0 "" "An empty grid, and no error."
+    End_Procedure
+
+End_Object
+
 Class cCbtTestCommandBars is a cObject
     Function AssignBarId Returns Integer
         Function_Return 1001

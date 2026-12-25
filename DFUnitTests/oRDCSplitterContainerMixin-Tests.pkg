@@ -287,6 +287,141 @@ Object oRDCSplitterContainerMixin_Tests is a cTestFixture
 
 End_Object
 
+Class cSpuTestBox is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Integer piSpuSize 0
+        Property Integer piSpuLocation 0
+    End_Procedure
+
+    Procedure Set GuiSize Integer iHeight Integer iWidth
+        Set piSpuSize to ((iHeight * 65536) + iWidth)
+    End_Procedure
+
+    Function GuiSize Returns Integer
+        Function_Return (piSpuSize(Self))
+    End_Function
+
+    Procedure Set GuiLocation Integer iRow Integer iColumn
+        Set piSpuLocation to ((iRow * 65536) + iColumn)
+    End_Procedure
+End_Class
+
+// The container. A dialog unit is 2 pixels high and 3 wide here, whatever the font of this computer.
+Class cSpuTestContainer is a cSpuTestBox
+    Import_Class_Protocol cSplitterContainerMixin
+
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Handle phSpuWindow 0
+        Send Define_cSplitterContainerMixin
+    End_Procedure
+
+    Procedure Set Border_Style Integer eStyle
+    End_Procedure
+
+    Function Window_Handle Returns Handle
+        Function_Return (phSpuWindow(Self))
+    End_Function
+
+    // No border, so all of it is inside.
+    Function GuiClientSize Returns Integer
+        Function_Return (piSpuSize(Self))
+    End_Function
+
+    Function DialogToGui Integer iRow Integer iColumn Returns Integer
+        Function_Return ((iRow * 2 * 65536) + (iColumn * 3))
+    End_Function
+
+    Function GuiToDialog Integer iRow Integer iColumn Returns Integer
+        Integer iDialogRow iDialogColumn
+        Move (iRow / 2) to iDialogRow
+        Move (iColumn / 3) to iDialogColumn
+        Function_Return ((iDialogRow * 65536) + iDialogColumn)
+    End_Function
+End_Class
+
+Object oRDCSplitterContainerMixin_Units_Tests is a cTestFixture
+    Set psTestFixtureName to "cSplitterContainerMixin - the splitter's location in dialog units"
+
+    Property Handle phoSpuContainer 0
+    Property Handle phoSpuFirst 0
+    Property Handle phoSpuLast 0
+    Property Handle phoSpuSplitter 0
+
+    // The panels are side by side in a container of 300 high and 400 wide, that has no window yet.
+    Procedure Setup
+        Handle hoContainer ho
+
+        Get Create (RefClass(cSpuTestContainer)) to hoContainer
+        Set phoSpuContainer to hoContainer
+        Set GuiSize of hoContainer to 300 400
+        Get Create (RefClass(cSpuTestBox)) to ho
+        Set phoSpuFirst to ho
+        Set phoFirstPanel of hoContainer to ho
+        Get Create (RefClass(cSpuTestBox)) to ho
+        Set phoSpuLast to ho
+        Set phoLastPanel of hoContainer to ho
+        Get Create (RefClass(cSpuTestBox)) to ho
+        Set phoSpuSplitter to ho
+        Set phoSplitter of hoContainer to ho
+    End_Procedure
+
+    Procedure TearDown
+        Send Destroy of (phoSpuContainer(Self))
+        Send Destroy of (phoSpuFirst(Self))
+        Send Destroy of (phoSpuLast(Self))
+        Send Destroy of (phoSpuSplitter(Self))
+    End_Procedure
+
+    // *** Set piSplitterLocation ***
+
+    { Published = True }
+    Procedure Test_Set_piSplitterLocation_Side_By_Side_Goes_By_The_Width
+        Set piSplitterLocation of (phoSpuContainer(Self)) to 50
+        Send AssertIAreEqual 150 (piGuiSplitterLocation(phoSpuContainer(Self))) "50 dialog units of 3 pixels wide."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Set_piSplitterLocation_One_Above_The_Other_Goes_By_The_Height
+        Set pbSplitVertical of (phoSpuContainer(Self)) to False
+        Set piSplitterLocation of (phoSpuContainer(Self)) to 50
+        Send AssertIAreEqual 100 (piGuiSplitterLocation(phoSpuContainer(Self))) "50 dialog units of 2 pixels high."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Set_piSplitterLocation_With_A_Window_Moves_The_Splitter
+        Set phSpuWindow of (phoSpuContainer(Self)) to 1
+        Set piSplitterLocation of (phoSpuContainer(Self)) to 50
+        Send AssertIAreEqual 150 (Low(piSpuLocation(phoSpuSplitter(Self)))) "The splitter is at 150 pixels."
+        Send AssertIAreEqual 150 (Low(piSpuSize(phoSpuFirst(Self)))) "The left panel is as wide."
+    End_Procedure
+
+    // *** Get piSplitterLocation ***
+
+    { Published = True }
+    Procedure Test_Get_piSplitterLocation_Side_By_Side_Goes_By_The_Width
+        Set piGuiSplitterLocation of (phoSpuContainer(Self)) to 180
+        Send AssertIAreEqual 60 (piSplitterLocation(phoSpuContainer(Self))) "180 pixels, 3 to a dialog unit."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Get_piSplitterLocation_One_Above_The_Other_Goes_By_The_Height
+        Set pbSplitVertical of (phoSpuContainer(Self)) to False
+        Set piGuiSplitterLocation of (phoSpuContainer(Self)) to 180
+        Send AssertIAreEqual 90 (piSplitterLocation(phoSpuContainer(Self))) "180 pixels, 2 to a dialog unit."
+    End_Procedure
+
+    // Each panel is at least 20 dialog units.
+    { Published = True }
+    Procedure Test_Get_piSplitterLocation_Says_Where_The_Splitter_Really_Is
+        Set phSpuWindow of (phoSpuContainer(Self)) to 1
+        Set piSplitterLocation of (phoSpuContainer(Self)) to 5
+        Send AssertIAreEqual 20 (piSplitterLocation(phoSpuContainer(Self))) "The minimum, not the 5 that was asked for."
+    End_Procedure
+
+End_Object
+
 Class cDaaTestBox is a cObject
     Procedure Construct_Object
         Forward Send Construct_Object

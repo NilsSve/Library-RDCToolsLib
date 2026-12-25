@@ -223,6 +223,378 @@ Object oDataBaseFunctionsClass_Tests is a cTestFixture
 
 End_Object
 
+Object oDataBaseFunctionsClass_RepairTable_Tests is a cTestFixture
+    Set psTestFixtureName to "cDatabaseFunctions - repairing one table"
+
+    // A file number that is not open while a test runs.
+    Define RDT_TEST_TABLE for 246
+
+    Property String psRdtFolder ""
+    Property Handle phoRdtOldGlobal 0
+    Property Handle phoRdtSubject 0
+
+    Function RdtTable Returns String
+        Function_Return (psRdtFolder(Self) + "\UTREPAIR")
+    End_Function
+
+    Procedure RdtRemoveFiles
+        String[] asExtensions
+        String sFolder sFile
+        Integer iItem
+
+        Get psRdtFolder to sFolder
+        Move (StrSplitToArray("DAT;HDR;TAG;VLD;FD;K1;BAD", ";")) to asExtensions
+        For iItem from 0 to (SizeOfArray(asExtensions) - 1)
+            Move (sFolder + "\UTREPAIR." + asExtensions[iItem]) to sFile
+            If (vFilePathExists(sFile)) Begin
+                EraseFile sFile
+            End
+        Loop
+        If (vFolderExists(sFolder)) Begin
+            Remove_Directory sFolder
+        End
+    End_Procedure
+
+    // A table with one column, an index on it, and the records Adams and Smith. It is closed.
+    Procedure RdtMakeTable
+        Handle hTable
+        Integer iColumn iIndex iRecord
+
+        Move 0 to hTable
+        Structure_Start hTable "DATAFLEX"
+        Set_Attribute DF_FILE_PHYSICAL_NAME of hTable to (RdtTable(Self))
+        Move 0 to iColumn
+        Create_Field hTable at iColumn
+        Set_Attribute DF_FIELD_NAME of hTable iColumn to "NAME"
+        Set_Attribute DF_FIELD_TYPE of hTable iColumn to DF_ASCII
+        Set_Attribute DF_FIELD_LENGTH of hTable iColumn to 10
+        Move 1 to iIndex
+        Create_Index hTable at iIndex
+        Set_Attribute DF_INDEX_NUMBER_SEGMENTS of hTable iIndex to 1
+        Set_Attribute DF_INDEX_SEGMENT_FIELD of hTable iIndex 1 to 1
+        Structure_End hTable DF_STRUCTEND_OPT_NONE "."
+
+        Open (RdtTable(Self)) as RDT_TEST_TABLE
+        For iRecord from 1 to 2
+            Lock
+            Clear RDT_TEST_TABLE
+            Set_Field_Value RDT_TEST_TABLE 1 to (If(iRecord = 1, "Smith", "Adams"))
+            SaveRecord RDT_TEST_TABLE
+            Unlock
+        Loop
+        Close RDT_TEST_TABLE
+    End_Procedure
+
+    // Writes iValue over iCount bytes of the .DAT file, from byte iFrom (0 is the first).
+    Procedure RdtOverwrite Integer iFrom Integer iCount Integer iValue
+        UChar[] aBytes
+        Integer iChannel iByte
+        String sFile
+
+        Move (RdtTable(Self) + ".DAT") to sFile
+        Get Seq_New_Channel to iChannel
+        Direct_Input channel iChannel ("binary:" + sFile)
+        Read_Block channel iChannel aBytes -1
+        Close_Input channel iChannel
+        For iByte from iFrom to (iFrom + iCount - 1)
+            Move iValue to aBytes[iByte]
+        Loop
+        Direct_Output channel iChannel ("binary:" + sFile)
+        Write channel iChannel aBytes
+        Close_Output channel iChannel
+        Send Seq_Release_Channel iChannel
+    End_Procedure
+
+    Function RdtState Returns String
+        String sState
+        Get RepairNeeded of (phoRdtSubject(Self)) 0 (RdtTable(Self)) to sState
+        Function_Return sState
+    End_Function
+
+    // The names in the table, in the order of the records.
+    Function RdtNames Returns String
+        String sName sNames
+
+        Open (RdtTable(Self)) as RDT_TEST_TABLE
+        Clear RDT_TEST_TABLE
+        Repeat
+            Vfind RDT_TEST_TABLE 0 GT
+            If (Found) Begin
+                Get_Field_Value RDT_TEST_TABLE 1 to sName
+                Move (sNames + "[" + Trim(sName) + "]") to sNames
+            End
+        Until (not(Found))
+        Close RDT_TEST_TABLE
+        Function_Return sNames
+    End_Function
+
+    // The class makes itself the program's ghoDatabaseFunctions as it is created: that is put back.
+    Procedure Setup
+        String sFolder
+        Handle ho
+
+        Get vGetTempPath to sFolder
+        Get vFolderFormat sFolder to sFolder
+        Set psRdtFolder to (sFolder + "RDCRepairTableTest")
+        Send RdtRemoveFiles
+        Make_Directory (psRdtFolder(Self))
+
+        Set phoRdtOldGlobal to ghoDatabaseFunctions
+        Get Create (RefClass(cDatabaseFunctions)) to ho
+        Set phoRdtSubject to ho
+    End_Procedure
+
+    Procedure TearDown
+        Boolean bOpen
+
+        Get_Attribute DF_FILE_OPENED of RDT_TEST_TABLE to bOpen
+        If (bOpen) Begin
+            Close RDT_TEST_TABLE
+        End
+        Send Destroy of (phoRdtSubject(Self))
+        Move (phoRdtOldGlobal(Self)) to ghoDatabaseFunctions
+        Send RdtRemoveFiles
+    End_Procedure
+
+    // Four bytes of the header are wrong, as in the test of RepairNeeded. The state before is checked too: without the
+    // damage there would be nothing to repair.
+    { Published = True }
+    Procedure Test_RepairDataFlexTable_Mends_A_Damaged_Header
+        Boolean bResult
+        String sBefore sAfter sNames
+
+        Send RdtMakeTable
+        Send RdtOverwrite 20 4 7
+        Get RdtState to sBefore
+        Get RepairDataFlexTable of (phoRdtSubject(Self)) (RdtTable(Self)) to bResult
+        Get RdtState to sAfter
+        Send AssertSAreEqual "Bad Header" sBefore "The header, as the test damaged it."
+        Send AssertSAreEqual "None" sAfter "The header needs no repair any more."
+        If (sAfter = "None") Begin
+            Get RdtNames to sNames
+            Send AssertSAreEqual "[Smith][Adams]" sNames "Both records are still there."
+        End
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_RepairDataFlexTable_A_Good_Table_Keeps_Its_Records
+        String sNames sAfter
+        Boolean bResult
+
+        Send RdtMakeTable
+        Get RepairDataFlexTable of (phoRdtSubject(Self)) (RdtTable(Self)) to bResult
+        Get RdtState to sAfter
+        Get RdtNames to sNames
+        Send AssertSAreEqual "None" sAfter "The header is good, as it was."
+        Send AssertSAreEqual "[Smith][Adams]" sNames "Both records are still there."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_RepairDataFlexTable_Returns_True_For_A_Completed_Repair
+        Boolean bResult
+        String sAfter
+
+        Send RdtMakeTable
+        Send RdtOverwrite 20 4 7
+        Get RepairDataFlexTable of (phoRdtSubject(Self)) (RdtTable(Self)) to bResult
+        Get RdtState to sAfter
+        Send AssertSAreEqual "None" sAfter "The table was repaired."
+        Send Assert bResult "And the function says so."
+    End_Procedure
+
+End_Object
+
+// In place of the program's window with the command bars, and a view in it: notes that it is refreshed.
+Class cStpTestView is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property String psStpRefreshed ""
+    End_Procedure
+
+    Procedure Refresh Integer iMode
+        Set psStpRefreshed to (psStpRefreshed(Self) + "[" + String(iMode) + "]")
+    End_Procedure
+End_Class
+
+Class cStpTestCommandBars is a cObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property Handle phoStpClient 0
+    End_Procedure
+
+    Function Client_ID Returns Handle
+        Function_Return (phoStpClient(Self))
+    End_Function
+End_Class
+
+// Notes the steps, and whether the test's table is open at each. The real ones sort, copy or delete the tables of the live
+// filelist, and show message boxes.
+Class cStpTestFunctions is a cDatabaseFunctions
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property String psStpLog ""
+        Property Integer piStpTable 0
+    End_Procedure
+
+    Procedure StpNote String sStep
+        Boolean bOpen
+        Integer iTable
+
+        Get piStpTable to iTable
+        Get_Attribute DF_FILE_OPENED of iTable to bOpen
+        Set psStpLog to (psStpLog(Self) + "[" + sStep + If(bOpen, " +", " -") + "]")
+    End_Procedure
+
+    // "11,12/21": the masters, then the aliases.
+    Procedure StpNoteTables String sStep Integer[] aiMaster Integer[] aiAlias
+        Send StpNote (sStep * StrJoinFromArray(aiMaster, ",") + "/" + StrJoinFromArray(aiAlias, ","))
+    End_Procedure
+
+    Procedure OnSetAllMasterAndAlias
+        Send StpNote "set"
+    End_Procedure
+
+    Function AllMasterAndAliasFiles Integer[] ByRef aiFileIsMaster Returns Integer[]
+        Integer[] aiFileIsAlias
+
+        Send StpNote "list"
+        Move 11 to aiFileIsMaster[0]
+        Move 12 to aiFileIsMaster[1]
+        Move 21 to aiFileIsAlias[0]
+        Function_Return aiFileIsAlias
+    End_Function
+
+    Procedure SubReindexAllFiles Integer[] aiFileIsMaster Integer[] aiFileIsAlias
+        Send StpNoteTables "reindex" aiFileIsMaster aiFileIsAlias
+    End_Procedure
+
+    Procedure SubBackupData Integer[] aiFileIsMaster Integer[] aiFileIsAlias
+        Send StpNoteTables "backup" aiFileIsMaster aiFileIsAlias
+    End_Procedure
+
+    Procedure SubRestoreData Integer[] aiFileIsMaster Integer[] aiFileIsAlias
+        Send StpNoteTables "restore" aiFileIsMaster aiFileIsAlias
+    End_Procedure
+
+    Procedure DoOpenAllFiles Integer[] aiFileIsMaster Integer[] aiFileIsAlias
+        Send StpNoteTables "open" aiFileIsMaster aiFileIsAlias
+    End_Procedure
+End_Class
+
+Object oDataBaseFunctionsClass_Steps_Tests is a cTestFixture
+    Set psTestFixtureName to "cDatabaseFunctions - the steps of ReindexAll, DoBackupData and DoRestoreData"
+
+    // A file number that is not open while a test runs.
+    Define STP_TEST_TABLE for 245
+
+    Property String psStpFolder ""
+    Property Handle phoStpOldGlobal 0
+    Property Handle phoStpOldCommandBars 0
+    Property Handle phoStpSubject 0
+    Property Handle phoStpCommandBars 0
+    Property Handle phoStpClient 0
+    Property Handle phoStpView 0
+
+    Procedure StpRemoveFiles
+        String[] asExtensions
+        String sFolder sFile
+        Integer iItem
+
+        Get psStpFolder to sFolder
+        Move (StrSplitToArray("DAT;HDR;TAG;VLD;FD", ";")) to asExtensions
+        For iItem from 0 to (SizeOfArray(asExtensions) - 1)
+            Move (sFolder + "\UTSTEPS." + asExtensions[iItem]) to sFile
+            If (vFilePathExists(sFile)) Begin
+                EraseFile sFile
+            End
+        Loop
+        If (vFolderExists(sFolder)) Begin
+            Remove_Directory sFolder
+        End
+    End_Procedure
+
+    // The test's table is open as each test starts.
+    Procedure Setup
+        String sFolder sTable
+        Handle ho hTable
+        Integer iColumn
+
+        Get vGetTempPath to sFolder
+        Get vFolderFormat sFolder to sFolder
+        Set psStpFolder to (sFolder + "RDCDatabaseStepsTest")
+        Send StpRemoveFiles
+        Make_Directory (psStpFolder(Self))
+        Move (psStpFolder(Self) + "\UTSTEPS") to sTable
+        Move 0 to hTable
+        Structure_Start hTable "DATAFLEX"
+        Set_Attribute DF_FILE_PHYSICAL_NAME of hTable to sTable
+        Move 0 to iColumn
+        Create_Field hTable at iColumn
+        Set_Attribute DF_FIELD_NAME of hTable iColumn to "NAME"
+        Set_Attribute DF_FIELD_TYPE of hTable iColumn to DF_ASCII
+        Set_Attribute DF_FIELD_LENGTH of hTable iColumn to 10
+        Structure_End hTable DF_STRUCTEND_OPT_NONE "."
+        Open sTable as STP_TEST_TABLE
+
+        Set phoStpOldGlobal to ghoDatabaseFunctions
+        Set phoStpOldCommandBars to ghoCommandBars
+        Get Create (RefClass(cStpTestFunctions)) to ho
+        Set phoStpSubject to ho
+        Set piStpTable of ho to STP_TEST_TABLE
+        Get Create (RefClass(cStpTestView)) to ho
+        Set phoStpClient to ho
+        Get Create of ho (RefClass(cStpTestView)) to ho
+        Set phoStpView to ho
+        Get Create (RefClass(cStpTestCommandBars)) to ho
+        Set phoStpCommandBars to ho
+        Set phoStpClient of ho to (phoStpClient(Self))
+        Move ho to ghoCommandBars
+    End_Procedure
+
+    Procedure TearDown
+        Boolean bOpen
+
+        Get_Attribute DF_FILE_OPENED of STP_TEST_TABLE to bOpen
+        If (bOpen) Begin
+            Close STP_TEST_TABLE
+        End
+        Move (phoStpOldCommandBars(Self)) to ghoCommandBars
+        Send Destroy of (phoStpCommandBars(Self))
+        Send Destroy of (phoStpClient(Self))
+        Send Destroy of (phoStpSubject(Self))
+        Move (phoStpOldGlobal(Self)) to ghoDatabaseFunctions
+        Send StpRemoveFiles
+    End_Procedure
+
+    // + is open, - is closed. A table must be closed to be opened exclusively, and only an open one knows if it is an alias.
+    { Published = True }
+    Procedure Test_ReindexAll_Its_Steps_In_Order
+        Send ReindexAll of (phoStpSubject(Self))
+        Send AssertSAreEqual "[set +][list +][reindex 11,12/21 -][open 11,12/21 -]" (psStpLog(phoStpSubject(Self))) "The tables are closed after the lists are made, and both lists reach the last step."
+    End_Procedure
+
+    // SubBackupData closes each table itself.
+    { Published = True }
+    Procedure Test_DoBackupData_Its_Steps_In_Order
+        Send DoBackupData of (phoStpSubject(Self))
+        Send AssertSAreEqual "[set +][list +][backup 11,12/21 +][open 11,12/21 +]" (psStpLog(phoStpSubject(Self))) "The tables are left open, and both lists reach the last step."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_DoRestoreData_Its_Steps_In_Order
+        Send DoRestoreData of (phoStpSubject(Self))
+        Send AssertSAreEqual "[set +][list +][restore 11,12/21 -][open 11,12/21 -]" (psStpLog(phoStpSubject(Self))) "The tables are closed before their files are replaced, and both lists reach the last step."
+    End_Procedure
+
+    // The views show what was there before the restore.
+    { Published = True }
+    Procedure Test_DoRestoreData_Refreshes_The_Views
+        Send DoRestoreData of (phoStpSubject(Self))
+        Send AssertSAreEqual ("[" + String(Mode_Find_or_Clear_Set) + "]") (psStpRefreshed(phoStpView(Self))) "The view in the client area is refreshed, once."
+    End_Procedure
+
+End_Object
+
 Object oDataBaseFunctionsClass_Names_Tests is a cTestFixture
     Set psTestFixtureName to "cDatabaseFunctions - alias and SQL tables, by their names in the filelist"
 

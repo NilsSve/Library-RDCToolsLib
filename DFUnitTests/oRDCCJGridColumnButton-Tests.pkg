@@ -774,6 +774,104 @@ Object oRDCCJGridColumnButton_Tests is a cTestFixture
 
 End_Object
 
+Class cRcoTestComObject is a cComAutomationObject
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Set psProgID to "Scripting.Dictionary"
+        Set peAutoCreate to acNoAutoCreate
+    End_Procedure
+End_Class
+
+Object oRDCCJGridColumnButton_Release_Tests is a cTestFixture
+    Set psTestFixtureName to "cRDCCJGridColumnButton - ReleaseComObject"
+
+    Property Handle phoRcoSavedReleaseMouse 0
+    Property Handle phoRcoReleaseMouse 0
+    Property Handle phoRcoAnyCom 0
+    Property Handle phoRcoColumn 0
+
+    // The fixture is the parent of the column, in place of the grid: a column tells it that it is there.
+    Procedure RegisterColumn Handle hoColumn
+    End_Procedure
+
+    // A column starts the timer of ghoReleaseMouse unless there is one: any object will do here.
+    Procedure Setup
+        Handle ho
+
+        Set phoRcoSavedReleaseMouse to ghoReleaseMouse
+        Get Create (RefClass(cObject)) to ho
+        Set phoRcoReleaseMouse to ho
+        Move ho to ghoReleaseMouse
+        Get Create (RefClass(cRcoTestComObject)) to ho
+        Set phoRcoAnyCom to ho
+        Send CreateComObject of ho
+        Get Create (RefClass(cCJGridColumnButton)) to ho
+        Set phoRcoColumn to ho
+    End_Procedure
+
+    Procedure TearDown
+        Send Destroy of (phoRcoColumn(Self))
+        Send Destroy of (phoRcoAnyCom(Self))
+        Move (phoRcoSavedReleaseMouse(Self)) to ghoReleaseMouse
+        Send Destroy of (phoRcoReleaseMouse(Self))
+    End_Procedure
+
+    // Gives the column, and the buttons, the button and the font it draws with, a COM object.
+    Procedure RcoAttach
+        Handle hoColumn
+        Variant vAny
+
+        Get phoRcoColumn to hoColumn
+        Get pvComObject of (phoRcoAnyCom(Self)) to vAny
+        Set pvComObject of hoColumn to vAny
+        Set pvComObject of (phoReportItemControls(hoColumn)) to vAny
+        Set pvComObject of (phoReportItemButton(hoColumn)) to vAny
+        Set pvComObject of (phoFont(hoColumn)) to vAny
+    End_Procedure
+
+    // Which of them have a COM object now.
+    Function RcoAttached Returns String
+        Handle hoColumn
+        String sResult
+
+        Get phoRcoColumn to hoColumn
+        If (IsComObjectCreated(hoColumn)) Begin
+            Move (sResult + "[column]") to sResult
+        End
+        If (IsComObjectCreated(phoReportItemControls(hoColumn))) Begin
+            Move (sResult + "[controls]") to sResult
+        End
+        If (IsComObjectCreated(phoReportItemButton(hoColumn))) Begin
+            Move (sResult + "[button]") to sResult
+        End
+        If (IsComObjectCreated(phoFont(hoColumn))) Begin
+            Move (sResult + "[font]") to sResult
+        End
+        Function_Return sResult
+    End_Function
+
+    { Published = True }
+    Procedure Test_ReleaseComObject_Lets_Go_Of_All_Four
+        Send RcoAttach
+        Send AssertSAreEqual "[column][controls][button][font]" (RcoAttached(Self)) "Before, as the test attached them."
+        Send ReleaseComObject of (phoRcoColumn(Self))
+        Send AssertSAreEqual "" (RcoAttached(Self)) "The column's own, and those it drew the button with."
+        Send Assert (IsComObjectCreated(phoRcoAnyCom(Self))) "The object itself lives on for who else has it."
+    End_Procedure
+
+    // A grid that was never shown is closed too.
+    { Published = True }
+    Procedure Test_ReleaseComObject_Nothing_Was_Drawn_And_Twice
+        Send ReleaseComObject of (phoRcoColumn(Self))
+        Send AssertSAreEqual "" (RcoAttached(Self)) "Nothing to let go of, and no error."
+        Send RcoAttach
+        Send ReleaseComObject of (phoRcoColumn(Self))
+        Send ReleaseComObject of (phoRcoColumn(Self))
+        Send AssertSAreEqual "" (RcoAttached(Self)) "The second time changes nothing."
+    End_Procedure
+
+End_Object
+
 External_Function CrmCreateWindow "CreateWindowExW" User32.dll DWord dwExStyle Pointer lpClass Pointer lpName DWord dwStyle ;
     Integer iX Integer iY Integer iWidth Integer iHeight Handle hParent Handle hMenu Handle hInstance Pointer lpParam Returns Handle
 External_Function CrmDestroyWindow "DestroyWindow" User32.dll Handle hWnd Returns Integer

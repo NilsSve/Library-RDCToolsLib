@@ -128,3 +128,12 @@ removetrailingbackslash
 selecteditems
 select_toggling
 togglecurrentitem
+reset_statuspanel
+piprogressbarsize
+repairdataflextable
+dorestoredata
+reindexall
+dobackupdata
+refreshgrid
+releasecomobject
+pisplitterlocation

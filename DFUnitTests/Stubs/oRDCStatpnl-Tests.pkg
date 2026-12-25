@@ -11,6 +11,7 @@ Use RDCStatpnl.pkg
 
 Object oRDCStatpnl_Tests is a cTestFixture
 
+    // Left: RDCStatpnl.pkg declares an object, not a class (rule 11), and does not compile beside cDataBaseFunctionsClass.pkg (error 4390).
     { Published = True }
     Procedure Test_Initialize_StatusPanel
         Handle hoSubject

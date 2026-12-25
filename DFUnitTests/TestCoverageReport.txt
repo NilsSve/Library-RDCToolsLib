@@ -1,47 +1,33 @@
 Test coverage of RDCToolsLibDev26.0 - which methods to unit test first.
 Workspace: C:\Projects\DF20\Libraries\RDCToolsLib\RDCToolsLibDev26.0.sws
 
-Of the 203 methods that need testing, 126 have at least one test (62%). The other 77 have no test yet. This counts methods, not tests. A method can have several tests, so Tests run is the larger number. The coverage file was written 2026-12-25. The SUMMARY is at the end.
+Of the 176 methods that need testing, 144 have at least one test (81%). The other 32 have no test yet. This counts methods, not tests. A method can have several tests, so Tests run is the larger number. The coverage file was written 2026-12-25. The SUMMARY is at the end.
 
 Coverage files read (the methods the tests called):
-  C:\Projects\DF20\Libraries\RDCToolsLib\Programs\UnitTests.coverage.txt   (written 2026-12-25 14:25:49,02)
+  C:\Projects\DF20\Libraries\RDCToolsLib\Programs\UnitTests.coverage.txt   (written 2026-12-25 16:39:12,358)
 A method is matched by its name, so two classes with a method of the same name count as one. A method that only
 runs while the program starts is not counted as called. "Called from" counts the code lines in the workspace that
 name the method: an event the runtime sends has none. The SUMMARY is at the end.
-
-ALL OTHER METHODS WORTH A TEST THAT NO TEST CALLS - riskiest first
-  67. AppSrc\cDataBaseFunctionsClass.pkg  Ln 767  Function RepairDataFlexTable String sTableName Returns Boolean   [class cDatabaseFunctions]  - 5 lines, 0 decisions, called from 1 place
-  68. AppSrc\cRDCCheckBoxGrid.pkg  Ln 304  Procedure RefreshGrid   [class cCheckBoxGrid]  - 3 lines, 0 decisions, called from 4 places
-  69. AppSrc\cRDCFileFunctions.pkg  Ln 208  Function _WinAPISetFileTime Handle hFileName tWinFileTimeDC stFileTime Returns Integer   [class cRDCFileFunctions]  - 3 lines, 0 decisions, called from 1 place
-  70. AppSrc\cRDCWinSuggestionMultiColumn.pkg  Ln 633  Function ShouldSuggestion String sValue Boolean bChanged Returns Boolean   [class cSuggestion_mixin]  - 3 lines, 0 decisions, called from 1 place
-  71. AppSrc\cRDCCJGridColumnButton.pkg  Ln 201  Procedure ReleaseComObject   [class cCJGridColumnButton]  - 8 lines, 0 decisions, no call found in the selected files
-  72. AppSrc\cDataBaseFunctionsClass.pkg  Ln 143  Procedure DoRestoreData   [class cDatabaseFunctions]  - 7 lines, 0 decisions, no call found in the selected files
-  73. AppSrc\cDataBaseFunctionsClass.pkg  Ln 113  Procedure ReindexAll   [class cDatabaseFunctions]  - 6 lines, 0 decisions, no call found in the selected files
-  74. AppSrc\cRDCSplitterContainerMixin.pkg  Ln 136  Function piSplitterLocation Returns Integer   [class cSplitterContainerMixin]  - 6 lines, 0 decisions, no call found in the selected files
-  75. AppSrc\RDCStatusPanel.pkg  Ln 401  Procedure Reset_StatusPanel  - 6 lines, 0 decisions, no call found in the selected files
-  76. AppSrc\cDataBaseFunctionsClass.pkg  Ln 133  Procedure DoBackupData   [class cDatabaseFunctions]  - 5 lines, 0 decisions, no call found in the selected files
-  77. AppSrc\cRDCSplitterContainerMixin.pkg  Ln 128  Procedure Set piSplitterLocation Integer iPos   [class cSplitterContainerMixin]  - 4 lines, 0 decisions, no call found in the selected files
-  78. AppSrc\Working.pkg  Ln 111  Procedure Set piProgressBarSize Integer iSize  - 3 lines, 0 decisions, no call found in the selected files
 
 HARD TO TEST WITH DFUNIT - methods called by a test, of all, per file
       2 of 2    AppSrc\cRDCBitmapContainer.pkg
       2 of 7    AppSrc\cRDCButton.pkg
       2 of 4    AppSrc\cRDCButtonDPI.pkg
-      5 of 35   AppSrc\cRDCCheckbox.pkg
+      6 of 35   AppSrc\cRDCCheckbox.pkg
       2 of 6    AppSrc\cRDCCJCommandBarSystem.pkg
       2 of 20   AppSrc\cRDCCJGrid.pkg
       2 of 7    AppSrc\cRDCCJGridColumnSuggestion.pkg
       2 of 8    AppSrc\cRDCCJGridPromptList.pkg
-      6 of 23   AppSrc\cRDCCJSelectionGrid.pkg
+      8 of 23   AppSrc\cRDCCJSelectionGrid.pkg
       3 of 18   AppSrc\cRDCCJToolPanel.pkg
       0 of 3    AppSrc\cRDCCJToolPanelGrid.pkg
-      3 of 12   AppSrc\cRDCComboForm.pkg
+      4 of 12   AppSrc\cRDCComboForm.pkg
       2 of 8    AppSrc\cRDCComboFormAux.pkg
       2 of 7    AppSrc\cRDCCommandLinkButton.pkg
       2 of 5    AppSrc\cRDCDbCheckbox.pkg
-      6 of 35   AppSrc\cRDCDbCJGrid.pkg
+      8 of 35   AppSrc\cRDCDbCJGrid.pkg
       2 of 7    AppSrc\cRDCDbCJGridPromptList.pkg
-      3 of 13   AppSrc\cRDCDbComboForm.pkg
+      4 of 13   AppSrc\cRDCDbComboForm.pkg
       2 of 2    AppSrc\cRDCDbForm.pkg
       2 of 4    AppSrc\cRDCDbFormOrDbSuggestionForm.pkg
       2 of 6    AppSrc\cRDCDbFormShadowTxt.pkg
@@ -52,7 +38,7 @@ HARD TO TEST WITH DFUNIT - methods called by a test, of all, per file
       2 of 2    AppSrc\cRDCDbRichEdit.pkg
       2 of 17   AppSrc\cRDCDbRichEditor.pkg
       2 of 6    AppSrc\cRDCDbSpinForm.pkg
-      2 of 5    AppSrc\cRDCDbSuggestionForm.pkg
+      3 of 5    AppSrc\cRDCDbSuggestionForm.pkg
       2 of 3    AppSrc\cRDCDbView.pkg
       2 of 8    AppSrc\cRDCForm.pkg
       2 of 3    AppSrc\cRDCFormFileName.pkg
@@ -74,183 +60,116 @@ HARD TO TEST WITH DFUNIT - methods called by a test, of all, per file
       2 of 8    AppSrc\cRDCSlideOffOn.pkg
       2 of 8    AppSrc\cRDCSliderOffOn.pkg
       2 of 6    AppSrc\cRDCSpinForm.pkg
-     10 of 22   AppSrc\cRDCSuggestionIniForm.pkg
+     12 of 22   AppSrc\cRDCSuggestionIniForm.pkg
       2 of 2    AppSrc\cRDCSuggestionsBaseClasses.pkg
       2 of 2    AppSrc\cRDCTextbox.pkg
       2 of 2    AppSrc\cRDCTextBoxLineControl.pkg
       2 of 3    AppSrc\cRDCView.pkg
-      2 of 9    AppSrc\cRDCWinSuggestionMultiColumn.pkg
       2 of 7    AppSrc\cRDSlideOffOn.pkg
-  542 methods in 57 files.
+  533 methods in 56 files.
 
 NEED MORE TESTS - many branches, few tests: the 10 with the most branches per test
   A test calls each of them, but it has more If, Case and loop branches than tests that call it by name -
   themselves or through a helper in their test file. Counted, not measured: which branches a test takes is
   not known. 3. Add more tests asks an AI coding tool for them.
 
-  1. AppSrc\cRDCAsyncProcess.pkg  Ln 174  Function ProcessExitCode Returns Integer   [class cRDCAsyncProcess]
+  1. AppSrc\cDataBaseFunctionsClass.pkg  Ln 470  Procedure SubRepairAllFiles Integer[] aiFileIsMaster Integer[] aiFileIsAlias   [class cDatabaseFunctions]
+       23 decisions, 1 test calls it.
+  2. AppSrc\cRDCAsyncProcess.pkg  Ln 174  Function ProcessExitCode Returns Integer   [class cRDCAsyncProcess]
        3 decisions, 1 test calls it.
-  2. AppSrc\cRDCCJGridColumnButton.pkg  Ln 93  Procedure OnCreateColumn   [class cCJGridColumnButton]
+  3. AppSrc\cRDCCJGridColumnButton.pkg  Ln 93  Procedure OnCreateColumn   [class cCJGridColumnButton]
        5 decisions, 4 tests call it.
-  3. AppSrc\cDataBaseFunctionsClass.pkg  Ln 75  Procedure CheckCollatingSequence Integer iFile Integer iField   [class cDatabaseFunctions]
+  4. AppSrc\cDataBaseFunctionsClass.pkg  Ln 75  Procedure CheckCollatingSequence Integer iFile Integer iField   [class cDatabaseFunctions]
        5 decisions, 4 tests call it.
-  4. AppSrc\cRDCAsyncProcess.pkg  Ln 150  Function IsProcessRunning Returns Boolean   [class cRDCAsyncProcess]
+  5. AppSrc\cRDCAsyncProcess.pkg  Ln 150  Function IsProcessRunning Returns Boolean   [class cRDCAsyncProcess]
        2 decisions, 1 test calls it.
-  5. AppSrc\cRDCDbCJGrid.pkg  Ln 159  Procedure Construct_Object   [class cDbGridContext_mnu]
+  6. AppSrc\cRDCDbCJGrid.pkg  Ln 159  Procedure Construct_Object   [class cDbGridContext_mnu]
        6 decisions, no test calls it by name - the tests reach it only through other methods.
-  6. AppSrc\cRDCCJSelectionGrid.pkg  Ln 149  Procedure Construct_Object   [class cGridContext_mnu]
+  7. AppSrc\cRDCCJSelectionGrid.pkg  Ln 149  Procedure Construct_Object   [class cGridContext_mnu]
        4 decisions, no test calls it by name - the tests reach it only through other methods.
-  7. DFUnitTests\UnitTestProcesses.pkg  Ln 47  Function CreateProcessWEf Global Pointer lpApplicationName Pointer lpCommandLine Pointer lpProcessAttributes Pointer lpThreadAttributes Integer bInheritHandles DWord dwCreationFlags Pointer lpEnvironment Pointer lpCurrentDirectory Pointer lpStartupInfo Pointer lpProcessInformation Returns Integer
+  8. DFUnitTests\UnitTestProcesses.pkg  Ln 47  Function CreateProcessWEf Global Pointer lpApplicationName Pointer lpCommandLine Pointer lpProcessAttributes Pointer lpThreadAttributes Integer bInheritHandles DWord dwCreationFlags Pointer lpEnvironment Pointer lpCurrentDirectory Pointer lpStartupInfo Pointer lpProcessInformation Returns Integer
        3 decisions, no test calls it by name - the tests reach it only through other methods.
-  8. AppSrc\cRDCCJGridColumnSuggestion.pkg  Ln 210  Function ColumnStringArray Returns String[]   [class cRDCCJGridColumnSuggestion]
+  9. AppSrc\cRDCCJGridColumnSuggestion.pkg  Ln 210  Function ColumnStringArray Returns String[]   [class cRDCCJGridColumnSuggestion]
        3 decisions, no test calls it by name - the tests reach it only through other methods.
-  9. AppSrc\cRDCAsyncProcess.pkg  Ln 204  Procedure KillProcess Integer iExitCode   [class cRDCAsyncProcess]
-       3 decisions, no test calls it by name - the tests reach it only through other methods.
- 10. AppSrc\cRDCExternalProgramResult.pkg  Ln 200  Function EPR_DecodeLine Global String sLine Returns String
+ 10. AppSrc\cRDCAsyncProcess.pkg  Ln 204  Procedure KillProcess Integer iExitCode   [class cRDCAsyncProcess]
        3 decisions, no test calls it by name - the tests reach it only through other methods.
 
-THE 66 METHODS TO TEST FIRST - the most risk without a test
+THE 33 METHODS TO TEST FIRST - the most risk without a test
   Risk: the more a method decides (If, Case, loops) - and the longer such a method is - times the places that call it.
 
-  1. AppSrc\cRDCWinSuggestionMultiColumn.pkg  Ln 288  Procedure SuggestionsFindIncremental String sSearch tSuggestion[] ByRef aSuggestions   [class cSuggestion_mixin]
-       64 lines, 9 decisions, called from 1 place.
-  2. AppSrc\cRDCCrystalDbAutoConnect.pkg  Ln 268  Function CrystalConnectionProperty Handle hoConnectionProperties String sProperty String sValue Returns Boolean   [class cCrystalDbAutoConnect]
+  1. AppSrc\cRDCCrystalDbAutoConnect.pkg  Ln 268  Function CrystalConnectionProperty Handle hoConnectionProperties String sProperty String sValue Returns Boolean   [class cCrystalDbAutoConnect]
        22 lines, 3 decisions, called from 4 places.
-  3. AppSrc\RDCStatpnl.pkg  Ln 194  Procedure Initialize_StatusPanel String sCaption String sTitle String sMessage String sAnimationFile
+  2. AppSrc\RDCStatpnl.pkg  Ln 194  Procedure Initialize_StatusPanel String sCaption String sTitle String sMessage String sAnimationFile
        20 lines, 2 decisions, called from 6 places.
-  4. AppSrc\cRDCWinSuggestionMultiColumn.pkg  Ln 217  Procedure ShowSuggestion tSuggestion SuggestionData String sSearch   [class cSuggestion_mixin]
-       32 lines, 4 decisions, called from 2 places.
-  5. AppSrc\cRDCWinSuggestionMultiColumn.pkg  Ln 426  Procedure SuggestionsSQLFullText String sSearch tSuggestion[] ByRef aSuggestions   [class cSuggestion_mixin]
-       47 lines, 6 decisions, called from 1 place.
-  6. AppSrc\cRDCWinSuggestionMultiColumn.pkg  Ln 505  Procedure SuggestionsValidation String sSearch tSuggestion[] ByRef aSuggestions Boolean bFullText   [class cSuggestion_mixin]
-       41 lines, 6 decisions, called from 1 place.
-  7. AppSrc\cRDCWinSuggestionMultiColumn.pkg  Ln 665  Procedure AdjustSuggestionListSize Integer iLines   [class cSuggestionControl_mixin]
-       21 lines, 3 decisions, called from 2 places.
-  8. AppSrc\cRDCWinSuggestionMultiColumn.pkg  Ln 867  Procedure OnSuggestionTimer   [class cSuggestionControl_mixin]
-       29 lines, 5 decisions, called from 1 place.
-  9. AppSrc\cRDCWinSuggestionMultiColumn.pkg  Ln 597  Procedure OnSelectSuggestion String sSearch tSuggestion Suggestion   [class cSuggestion_mixin]
-       27 lines, 5 decisions, called from 1 place.
- 10. AppSrc\cRDCWinSuggestionMultiColumn.pkg  Ln 563  Procedure OnFindSuggestions String sSearch tSuggestion[] ByRef aSuggestions   [class cSuggestion_mixin]
-       26 lines, 5 decisions, called from 1 place.
- 11. AppSrc\cRDCWinSuggestionMultiColumn.pkg  Ln 378  Procedure SuggestionsFindFullText String sSearch tSuggestion[] ByRef aSuggestions   [class cSuggestion_mixin]
-       31 lines, 4 decisions, called from 1 place.
- 12. AppSrc\cRDCWinSuggestionMultiColumn.pkg  Ln 826  Procedure Key Integer iKey   [class cSuggestionControl_mixin]
-       16 lines, 3 decisions, called from 2 places.
- 13. AppSrc\cRDCWinSuggestionMultiColumn.pkg  Ln 725  Procedure SelectSuggestion   [class cSuggestionControl_mixin]
-       13 lines, 2 decisions, called from 2 places.
- 14. AppSrc\RDCStatusPanel.pkg  Ln 410  Procedure UpdateStatusBar Number nByX
+  3. AppSrc\RDCStatusPanel.pkg  Ln 410  Procedure UpdateStatusBar Number nByX
        9 lines, 1 decision, called from 8 places.
- 15. AppSrc\cRDCWinSuggestionMultiColumn.pkg  Ln 784  Procedure DeActivateSuggestionList   [class cSuggestionControl_mixin]
-       3 lines, 1 decision, called from 8 places.
- 16. AppSrc\cRDCCrystalDbAutoConnect.pkg  Ln 431  Procedure OnInitializeReport for cCrystal Handle hoReport
+  4. AppSrc\cRDCCrystalDbAutoConnect.pkg  Ln 431  Procedure OnInitializeReport for cCrystal Handle hoReport
        33 lines, 6 decisions, no call found in the selected files.
- 17. AppSrc\cRDCWinSuggestionMultiColumn.pkg  Ln 749  Function ParentForSuggestion Returns Handle   [class cSuggestionControl_mixin]
-       12 lines, 3 decisions, called from 1 place.
- 18. AppSrc\cRDCWinSuggestionMultiColumn.pkg  Ln 852  Procedure CreateSuggestionTimer   [class cSuggestionControl_mixin]
-       9 lines, 2 decisions, called from 2 places.
- 19. AppSrc\cRDCWinSuggestionMultiColumn.pkg  Ln 279  Procedure Add_Suggestion tSuggestion ByRef aSuggestion String sSerializeRowId String sValue1 String sValue2   [class cSuggestion_mixin]
-       5 lines, 1 decision, called from 4 places.
- 20. AppSrc\cRDCCrystalDbAutoConnect.pkg  Ln 322  Function CheckForCrystalRDC Returns Boolean   [class cCrystalDbAutoConnect]
+  5. AppSrc\cRDCCrystalDbAutoConnect.pkg  Ln 322  Function CheckForCrystalRDC Returns Boolean   [class cCrystalDbAutoConnect]
        19 lines, 2 decisions, called from 1 place.
- 21. AppSrc\Working.pkg  Ln 46  Procedure DoPercentageAdvanceBy Integer iAdvanceBy
+  6. AppSrc\Working.pkg  Ln 46  Procedure DoPercentageAdvanceBy Integer iAdvanceBy
        15 lines, 1 decision, called from 2 places.
- 22. AppSrc\cRDCWinSuggestionMultiColumn.pkg  Ln 694  Procedure ShowSuggestions   [class cSuggestionControl_mixin]
-       14 lines, 2 decisions, called from 1 place.
- 23. AppSrc\cRDCCJGridColumnSuggestion.pkg  Ln 245  Procedure OnFindSuggestions String sSearch tSuggestion[] ByRef aSuggestions   [class cRDCCJGridColumnSuggestion]
-       13 lines, 2 decisions, called from 1 place.
- 24. AppSrc\cRDCCrystalDbAutoConnect.pkg  Ln 304  Function CheckCrystalEnvironment Returns Boolean   [class cCrystalDbAutoConnect]
+  7. AppSrc\cRDCCrystalDbAutoConnect.pkg  Ln 304  Function CheckCrystalEnvironment Returns Boolean   [class cCrystalDbAutoConnect]
        10 lines, 2 decisions, called from 1 place.
- 25. AppSrc\cRDCWinSuggestionMultiColumn.pkg  Ln 770  Procedure ActivateSuggestionList   [class cSuggestionControl_mixin]
-       10 lines, 1 decision, called from 2 places.
- 26. AppSrc\cRDCCrystalDbAutoConnect.pkg  Ln 370  Procedure AddVersionInfo String sDLLName   [class cCrystalDbAutoConnect]
+  8. AppSrc\cRDCCrystalDbAutoConnect.pkg  Ln 370  Procedure AddVersionInfo String sDLLName   [class cCrystalDbAutoConnect]
        29 lines, 4 decisions, no call found in the selected files.
- 27. AppSrc\cRDCWinSuggestionMultiColumn.pkg  Ln 712  Procedure FindSuggestions   [class cSuggestionControl_mixin]
-       8 lines, 1 decision, called from 2 places.
- 28. AppSrc\cRDCWinSuggestionMultiColumn.pkg  Ln 811  Procedure Up   [class cSuggestionControl_mixin]
-       3 lines, 1 decision, called from 2 places.
- 29. AppSrc\cRDCWinSuggestionMultiColumn.pkg  Ln 818  Procedure Down   [class cSuggestionControl_mixin]
-       3 lines, 1 decision, called from 2 places.
- 30. AppSrc\cRDCCrystalDbAutoConnect.pkg  Ln 240  Function Crystal_ADO_Settings Handle hoDatabaseTable String sDataSource String sInitialCatalog String sUserID String sPassword Returns Boolean   [class cCrystalDbAutoConnect]
+  9. AppSrc\cRDCCrystalDbAutoConnect.pkg  Ln 240  Function Crystal_ADO_Settings Handle hoDatabaseTable String sDataSource String sInitialCatalog String sUserID String sPassword Returns Boolean   [class cCrystalDbAutoConnect]
        17 lines, 1 decision, called from 1 place.
- 31. AppSrc\cRDCCrystalDbAutoConnect.pkg  Ln 348  Function CheckForCrystalCDO Returns Boolean   [class cCrystalDbAutoConnect]
+ 10. AppSrc\cRDCCrystalDbAutoConnect.pkg  Ln 348  Function CheckForCrystalCDO Returns Boolean   [class cCrystalDbAutoConnect]
        14 lines, 1 decision, called from 1 place.
- 32. AppSrc\cRDCWinSuggestionMultiColumn.pkg  Ln 58  Function OnWindowsHook Integer i1 Integer i2 Integer i3 Returns Integer   [class cSuggestionHookMouse]
-       14 lines, 2 decisions, no call found in the selected files.
- 33. AppSrc\cRDCWinSuggestionMultiColumn.pkg  Ln 794  Procedure OnKillFocus   [class cSuggestionControl_mixin]
-       11 lines, 2 decisions, no call found in the selected files.
- 34. AppSrc\RDCStatusPanel.pkg  Ln 348  Procedure EnableCancelButton Boolean bEnable
+ 11. AppSrc\RDCStatusPanel.pkg  Ln 348  Procedure EnableCancelButton Boolean bEnable
        6 lines, 1 decision, called from 1 place.
- 35. AppSrc\cRDCCrystalDbAutoConnect.pkg  Ln 407  Procedure SetStatusMsg String sMsg   [class cCrystalDbAutoConnect]
+ 12. AppSrc\cRDCCrystalDbAutoConnect.pkg  Ln 407  Procedure SetStatusMsg String sMsg   [class cCrystalDbAutoConnect]
        3 lines, 1 decision, called from 1 place.
- 36. AppSrc\cRDCCrystalDbAutoConnect.pkg  Ln 413  Procedure PopupStatusPanel   [class cCrystalDbAutoConnect]
+ 13. AppSrc\cRDCCrystalDbAutoConnect.pkg  Ln 413  Procedure PopupStatusPanel   [class cCrystalDbAutoConnect]
        3 lines, 1 decision, called from 1 place.
- 37. AppSrc\cRDCDbRichEditor.pkg  Ln 82  Function IsEnabled Returns Boolean
+ 14. AppSrc\cRDCDbRichEditor.pkg  Ln 82  Function IsEnabled Returns Boolean
        3 lines, 0 decisions, called from 8 places.
- 38. AppSrc\Base64Functions.pkg  Ln 64  Function EncodeString String sValue Returns String
+ 15. AppSrc\Base64Functions.pkg  Ln 64  Function EncodeString String sValue Returns String
        26 lines, 1 decision, no call found in the selected files.
- 39. AppSrc\Base64Functions.pkg  Ln 93  Function DecodeString String sValue Returns String
+ 16. AppSrc\Base64Functions.pkg  Ln 93  Function DecodeString String sValue Returns String
        23 lines, 1 decision, no call found in the selected files.
- 40. AppSrc\RDCStatusPanel.pkg  Ln 223  Function Progress_Bar_Overall_Visible_State Returns Boolean
+ 17. AppSrc\RDCStatusPanel.pkg  Ln 223  Function Progress_Bar_Overall_Visible_State Returns Boolean
        3 lines, 0 decisions, called from 4 places.
- 41. AppSrc\RDCStatusPanel.pkg  Ln 340  Function Progress_Bar_Overall_Visible_State Returns Boolean
+ 18. AppSrc\RDCStatusPanel.pkg  Ln 340  Function Progress_Bar_Overall_Visible_State Returns Boolean
        3 lines, 0 decisions, called from 4 places.
- 42. AppSrc\cRDCCrystalDbAutoConnect.pkg  Ln 223  Function CreateConnectionString String sProvider String sServer String sDatabase Boolean bTrusted String sUserID String sPassword Returns String   [class cCrystalDbAutoConnect]
+ 19. AppSrc\cRDCCrystalDbAutoConnect.pkg  Ln 223  Function CreateConnectionString String sProvider String sServer String sDatabase Boolean bTrusted String sUserID String sPassword Returns String   [class cCrystalDbAutoConnect]
        12 lines, 1 decision, no call found in the selected files.
- 43. AppSrc\cRDCWinSuggestionMultiColumn.pkg  Ln 193  Procedure Define_cSuggestion_mixin   [class cSuggestion_mixin]
-       14 lines, 0 decisions, called from 2 places.
- 44. AppSrc\cRDCWinSuggestionMultiColumn.pkg  Ln 265  Function SafeSetFieldValue Integer iFile Integer iField String sValue Returns Boolean   [class cSuggestion_mixin]
-       9 lines, 0 decisions, called from 2 places.
- 45. AppSrc\cRDCSplitterContainerMixin.pkg  Ln 376  Procedure Define_cSplitterContainerChildMixin   [class cSplitterContainerChildMixin]
+ 20. AppSrc\Working.pkg  Ln 68  Procedure OnIdle
        8 lines, 1 decision, no call found in the selected files.
- 46. AppSrc\cRDCSuggestionsBaseClasses.pkg  Ln 122  Procedure ShowSuggestion tSuggestion SuggestionData String sSearch   [class cShowSuggestion]
-       8 lines, 0 decisions, called from 2 places.
- 47. AppSrc\Working.pkg  Ln 68  Procedure OnIdle
-       8 lines, 1 decision, no call found in the selected files.
- 48. AppSrc\CaptureWindow.pkg  Ln 252  Function cwFolderFormat Global String sFolderName Returns String
-       7 lines, 1 decision, no call found in the selected files.
- 49. AppSrc\cDataBaseFunctionsClass.pkg  Ln 1001  Function IsAlias Handle hTable Returns Boolean   [class cDatabaseFunctions]
-       7 lines, 0 decisions, called from 2 places.
- 50. AppSrc\cRDCFileFunctions.pkg  Ln 107  Procedure Set FileTimeWinApi String sFileName tWinFileTimeDC stFileTime   [class cRDCFileFunctions]
-       7 lines, 1 decision, no call found in the selected files.
- 51. AppSrc\cRDCSkinComboBoxCJMenuItem.pkg  Ln 156  Procedure DoChangeSkin String sSkinFile String sSkinIni   [class cSkinComboBoxCJMenuItem]
-       7 lines, 0 decisions, called from 2 places.
- 52. AppSrc\cSkinComboBoxCJMenuItem.pkg  Ln 202  Procedure DoChangeSkin String sSkinFile String sSkinIni   [class cSkinComboBoxCJMenuItem]
-       7 lines, 0 decisions, called from 2 places.
- 53. AppSrc\RDCRunProgram.pkg  Ln 296  Procedure RDCOpenUrl Global String sTarget
-       7 lines, 1 decision, no call found in the selected files.
- 54. AppSrc\cRDCApplication.pkg  Ln 80  Procedure Set psGridRowBackgroundColor String sColor   [class cRDCApplication]
+ 21. AppSrc\cRDCApplication.pkg  Ln 80  Procedure Set psGridRowBackgroundColor String sColor   [class cRDCApplication]
        6 lines, 1 decision, no call found in the selected files.
- 55. AppSrc\cRDCWinSuggestionMultiColumn.pkg  Ln 87  Function OnWindowsHook Integer i1 Integer i2 Integer i3 Returns Integer   [class cSuggestionHookKbd]
-       6 lines, 1 decision, no call found in the selected files.
- 56. AppSrc\cRDCWinSuggestionMultiColumn.pkg  Ln 652  Procedure Define_cSuggestionControl_mixin   [class cSuggestionControl_mixin]
-       6 lines, 0 decisions, called from 2 places.
- 57. AppSrc\cDataBaseFunctionsClass.pkg  Ln 991  Function IsSQLTable Handle hTable Returns Boolean   [class cDatabaseFunctions]
-       5 lines, 0 decisions, called from 2 places.
- 58. AppSrc\cRDCApplication.pkg  Ln 72  Function RemoveTrailingBackslash String sPath Returns String   [class cRDCApplication]
-       4 lines, 1 decision, no call found in the selected files.
- 59. AppSrc\cRDCSplitterContainerMixin.pkg  Ln 222  Procedure DoApplyAnchors Integer Arg1 Integer Arg2   [class cSplitterContainerMixin]
-       3 lines, 1 decision, no call found in the selected files.
- 60. AppSrc\RDCStatusPanel.pkg  Ln 200  Function Progress_Bar_Visible_State Returns Boolean
+ 22. AppSrc\RDCStatusPanel.pkg  Ln 200  Function Progress_Bar_Visible_State Returns Boolean
        3 lines, 0 decisions, called from 2 places.
- 61. AppSrc\RDCStatusPanel.pkg  Ln 329  Function Progress_Bar_Visible_State Returns Boolean
+ 23. AppSrc\RDCStatusPanel.pkg  Ln 329  Function Progress_Bar_Visible_State Returns Boolean
        3 lines, 0 decisions, called from 2 places.
- 62. AppSrc\cRDCCheckBoxGrid.pkg  Ln 203  Function SelectedItems Returns String[]   [class cCheckBoxGrid]
-       17 lines, 2 decisions, no call found in the selected files.
- 63. AppSrc\cRDCCheckBoxGrid.pkg  Ln 227  Procedure Select_Toggling Integer iItem Integer bState   [class cCheckBoxGrid]
-       14 lines, 3 decisions, no call found in the selected files.
- 64. AppSrc\cRDCCJGridColumnSuggestion.pkg  Ln 264  Procedure OnSelectSuggestion String sSearch tSuggestion Suggestion   [class cRDCCJGridColumnSuggestion]
-       9 lines, 0 decisions, called from 1 place.
- 65. AppSrc\cDataBaseFunctionsClass.pkg  Ln 123  Procedure RepairAll   [class cDatabaseFunctions]
-       6 lines, 0 decisions, called from 1 place.
- 66. AppSrc\cRDCCheckBoxGrid.pkg  Ln 258  Procedure ToggleCurrentItem   [class cCheckBoxGrid]
-       6 lines, 0 decisions, called from 5 places.
+ 24. AppSrc\cDataBaseFunctionsClass.pkg  Ln 767  Function RepairDataFlexTable String sTableName Returns Boolean   [class cDatabaseFunctions]
+       5 lines, 0 decisions, called from 1 place.
+ 25. AppSrc\cRDCCheckBoxGrid.pkg  Ln 305  Procedure RefreshGrid   [class cCheckBoxGrid]
+       3 lines, 0 decisions, called from 4 places.
+ 26. AppSrc\cRDCCJGridColumnButton.pkg  Ln 201  Procedure ReleaseComObject   [class cCJGridColumnButton]
+       8 lines, 0 decisions, no call found in the selected files.
+ 27. AppSrc\cDataBaseFunctionsClass.pkg  Ln 143  Procedure DoRestoreData   [class cDatabaseFunctions]
+       7 lines, 0 decisions, no call found in the selected files.
+ 28. AppSrc\cDataBaseFunctionsClass.pkg  Ln 113  Procedure ReindexAll   [class cDatabaseFunctions]
+       6 lines, 0 decisions, no call found in the selected files.
+ 29. AppSrc\cRDCSplitterContainerMixin.pkg  Ln 136  Function piSplitterLocation Returns Integer   [class cSplitterContainerMixin]
+       6 lines, 0 decisions, no call found in the selected files.
+ 30. AppSrc\RDCStatusPanel.pkg  Ln 401  Procedure Reset_StatusPanel
+       6 lines, 0 decisions, no call found in the selected files.
+ 31. AppSrc\cDataBaseFunctionsClass.pkg  Ln 133  Procedure DoBackupData   [class cDatabaseFunctions]
+       5 lines, 0 decisions, no call found in the selected files.
+ 32. AppSrc\cRDCSplitterContainerMixin.pkg  Ln 128  Procedure Set piSplitterLocation Integer iPos   [class cSplitterContainerMixin]
+       4 lines, 0 decisions, no call found in the selected files.
+ 33. AppSrc\Working.pkg  Ln 111  Procedure Set piProgressBarSize Integer iSize
+       3 lines, 0 decisions, no call found in the selected files.
 
 SUMMARY
-  Of the 203 methods that need testing, 126 have at least one test (62%).
+  Of the 176 methods that need testing, 144 have at least one test (81%).
   1 more method has no test, because its test stub was deleted as not worth a test. The builder does not write a test stub for it again. To have one written, take the method's name out of StubsWritten.txt.
-  Start with the 66 methods just above.
-  Worth a test, not called by a test: 77 - all listed above, riskiest first
-  Need more tests - many branches, few tests: 14 - the 10 with the most branches per test listed above
-  Hard to test with DFUnit (views, dialogs, programs, window classes): 542, 153 called by a test
-  Not worth a test on their own (no decision and at most two lines, only shows, returns at once, or a constructor with no decision): 164
-  Source files read: 157, test files among them skipped: 56
+  Start with the 33 methods just above.
+  Worth a test, not called by a test: 32
+  Need more tests - many branches, few tests: 15 - the 10 with the most branches per test listed above
+  Hard to test with DFUnit (views, dialogs, programs, window classes): 533, 161 called by a test
+  Not worth a test on their own (no decision and at most two lines, only shows, returns at once, or a constructor with no decision): 159
+  Source files read: 151, test files among them skipped: 51

@@ -12,61 +12,53 @@ riskiest methods no test calls. A stub declares the method's parameters, calls t
 - The stubs: `C:\Projects\DF20\Libraries\RDCToolsLib\DFUnitTests\Stubs\` - one `o<File>-Tests.pkg` per source file
 - The test program: `C:\Projects\DF20\Libraries\RDCToolsLib\AppSrc\UnitTests.src`
 
+## Found bugs - leave these failing
+
+Each of these tests shows a bug in the code under test, marked `// Shows a bug:`. It passes once the code is
+fixed: do not change the test, nor the code, to make it pass - unless the instruction you were started with asks
+you to fix the found bugs. Then, and only then, follow Fixing the found bugs below.
+
+- `Test_RepairDataFlexTable_Returns_True_For_A_Completed_Repair` (DFUnitTests\oDataBaseFunctionsClass-Tests.pkg, line 394) - FLEX_REPAIR_FILE gives 0 whether it could repair the table or not, so the function always returns False.
+
+### Fixing the found bugs - only when your instruction asks for it
+
+The user has agreed, in DFUnitTestBuilder, that the code under test is changed for these bugs - for them only.
+1. Read the test and the method it tests, its callers and its comments: be sure the code is wrong, not the test.
+2. Change the method under test: the smallest change that makes the test pass and keeps what its callers rely on.
+   Nothing else in the code under test: no tidying, no other method, no new behaviour.
+3. Do not change the test to make it pass. Once it passes, delete its `// Shows a bug:` line - nothing else in it.
+4. Compile and run the tests after each fix: every other test must still pass.
+5. A bug you are not sure of, or whose fix would change what other code relies on: leave it, and its mark, and
+   say why in your summary. In the summary, name each method you changed and what you changed in it.
+
 ## The methods, riskiest first
 
 Work from the top. Each method's stub is the procedure `Test_<method>` in the stub file of its source file.
 
-1. `SuggestionsFindIncremental` (class cSuggestion_mixin) - AppSrc\cRDCWinSuggestionMultiColumn.pkg, line 288 - 64 lines, 9 decisions, called from 1 place
-2. `CrystalConnectionProperty` (class cCrystalDbAutoConnect) - AppSrc\cRDCCrystalDbAutoConnect.pkg, line 268 - 22 lines, 3 decisions, called from 4 places
-3. `Initialize_StatusPanel` - AppSrc\RDCStatpnl.pkg, line 194 - 20 lines, 2 decisions, called from 6 places
-4. `ShowSuggestion` (class cSuggestion_mixin) - AppSrc\cRDCWinSuggestionMultiColumn.pkg, line 217 - 32 lines, 4 decisions, called from 2 places
-5. `SuggestionsSQLFullText` (class cSuggestion_mixin) - AppSrc\cRDCWinSuggestionMultiColumn.pkg, line 426 - 47 lines, 6 decisions, called from 1 place
-6. `SuggestionsValidation` (class cSuggestion_mixin) - AppSrc\cRDCWinSuggestionMultiColumn.pkg, line 505 - 41 lines, 6 decisions, called from 1 place
-7. `AdjustSuggestionListSize` (class cSuggestionControl_mixin) - AppSrc\cRDCWinSuggestionMultiColumn.pkg, line 665 - 21 lines, 3 decisions, called from 2 places
-8. `OnSuggestionTimer` (class cSuggestionControl_mixin) - AppSrc\cRDCWinSuggestionMultiColumn.pkg, line 867 - 29 lines, 5 decisions, called from 1 place
-9. `OnSelectSuggestion` (class cSuggestion_mixin) - AppSrc\cRDCWinSuggestionMultiColumn.pkg, line 597 - 27 lines, 5 decisions, called from 1 place
-10. `OnFindSuggestions` (class cSuggestion_mixin) - AppSrc\cRDCWinSuggestionMultiColumn.pkg, line 563 - 26 lines, 5 decisions, called from 1 place
-11. `SuggestionsFindFullText` (class cSuggestion_mixin) - AppSrc\cRDCWinSuggestionMultiColumn.pkg, line 378 - 31 lines, 4 decisions, called from 1 place
-12. `Key` (class cSuggestionControl_mixin) - AppSrc\cRDCWinSuggestionMultiColumn.pkg, line 826 - 16 lines, 3 decisions, called from 2 places
-13. `SelectSuggestion` (class cSuggestionControl_mixin) - AppSrc\cRDCWinSuggestionMultiColumn.pkg, line 725 - 13 lines, 2 decisions, called from 2 places
-14. `UpdateStatusBar` - AppSrc\RDCStatusPanel.pkg, line 410 - 9 lines, 1 decision, called from 8 places
-15. `DeActivateSuggestionList` (class cSuggestionControl_mixin) - AppSrc\cRDCWinSuggestionMultiColumn.pkg, line 784 - 3 lines, 1 decision, called from 8 places
-16. `OnInitializeReport` - AppSrc\cRDCCrystalDbAutoConnect.pkg, line 431 - 33 lines, 6 decisions, no call found in the selected files
-17. `ParentForSuggestion` (class cSuggestionControl_mixin) - AppSrc\cRDCWinSuggestionMultiColumn.pkg, line 749 - 12 lines, 3 decisions, called from 1 place
-18. `CreateSuggestionTimer` (class cSuggestionControl_mixin) - AppSrc\cRDCWinSuggestionMultiColumn.pkg, line 852 - 9 lines, 2 decisions, called from 2 places
-19. `Add_Suggestion` (class cSuggestion_mixin) - AppSrc\cRDCWinSuggestionMultiColumn.pkg, line 279 - 5 lines, 1 decision, called from 4 places
-20. `CheckForCrystalRDC` (class cCrystalDbAutoConnect) - AppSrc\cRDCCrystalDbAutoConnect.pkg, line 322 - 19 lines, 2 decisions, called from 1 place
-21. `DoPercentageAdvanceBy` - AppSrc\Working.pkg, line 46 - 15 lines, 1 decision, called from 2 places
-22. `ShowSuggestions` (class cSuggestionControl_mixin) - AppSrc\cRDCWinSuggestionMultiColumn.pkg, line 694 - 14 lines, 2 decisions, called from 1 place
-23. `OnFindSuggestions` (class cRDCCJGridColumnSuggestion) - AppSrc\cRDCCJGridColumnSuggestion.pkg, line 245 - 13 lines, 2 decisions, called from 1 place
-24. `CheckCrystalEnvironment` (class cCrystalDbAutoConnect) - AppSrc\cRDCCrystalDbAutoConnect.pkg, line 304 - 10 lines, 2 decisions, called from 1 place
-25. `ActivateSuggestionList` (class cSuggestionControl_mixin) - AppSrc\cRDCWinSuggestionMultiColumn.pkg, line 770 - 10 lines, 1 decision, called from 2 places
-26. `AddVersionInfo` (class cCrystalDbAutoConnect) - AppSrc\cRDCCrystalDbAutoConnect.pkg, line 370 - 29 lines, 4 decisions, no call found in the selected files
-27. `FindSuggestions` (class cSuggestionControl_mixin) - AppSrc\cRDCWinSuggestionMultiColumn.pkg, line 712 - 8 lines, 1 decision, called from 2 places
-28. `Up` (class cSuggestionControl_mixin) - AppSrc\cRDCWinSuggestionMultiColumn.pkg, line 811 - 3 lines, 1 decision, called from 2 places
-29. `Down` (class cSuggestionControl_mixin) - AppSrc\cRDCWinSuggestionMultiColumn.pkg, line 818 - 3 lines, 1 decision, called from 2 places
-30. `Crystal_ADO_Settings` (class cCrystalDbAutoConnect) - AppSrc\cRDCCrystalDbAutoConnect.pkg, line 240 - 17 lines, 1 decision, called from 1 place
-31. `CheckForCrystalCDO` (class cCrystalDbAutoConnect) - AppSrc\cRDCCrystalDbAutoConnect.pkg, line 348 - 14 lines, 1 decision, called from 1 place
-32. `OnWindowsHook` (class cSuggestionHookMouse) - AppSrc\cRDCWinSuggestionMultiColumn.pkg, line 58 - 14 lines, 2 decisions, no call found in the selected files
-33. `OnKillFocus` (class cSuggestionControl_mixin) - AppSrc\cRDCWinSuggestionMultiColumn.pkg, line 794 - 11 lines, 2 decisions, no call found in the selected files
-34. `EnableCancelButton` - AppSrc\RDCStatusPanel.pkg, line 348 - 6 lines, 1 decision, called from 1 place
-35. `SetStatusMsg` (class cCrystalDbAutoConnect) - AppSrc\cRDCCrystalDbAutoConnect.pkg, line 407 - 3 lines, 1 decision, called from 1 place
-36. `PopupStatusPanel` (class cCrystalDbAutoConnect) - AppSrc\cRDCCrystalDbAutoConnect.pkg, line 413 - 3 lines, 1 decision, called from 1 place
-37. `IsEnabled` - AppSrc\cRDCDbRichEditor.pkg, line 82 - 3 lines, 0 decisions, called from 8 places
-38. `EncodeString` - AppSrc\Base64Functions.pkg, line 64 - 26 lines, 1 decision, no call found in the selected files
-39. `DecodeString` - AppSrc\Base64Functions.pkg, line 93 - 23 lines, 1 decision, no call found in the selected files
-40. `Progress_Bar_Overall_Visible_State` - AppSrc\RDCStatusPanel.pkg, line 223 - 3 lines, 0 decisions, called from 4 places
-41. `Progress_Bar_Overall_Visible_State` - AppSrc\RDCStatusPanel.pkg, line 340 - 3 lines, 0 decisions, called from 4 places
-42. `CreateConnectionString` (class cCrystalDbAutoConnect) - AppSrc\cRDCCrystalDbAutoConnect.pkg, line 223 - 12 lines, 1 decision, no call found in the selected files
-43. `Define_cSuggestion_mixin` (class cSuggestion_mixin) - AppSrc\cRDCWinSuggestionMultiColumn.pkg, line 193 - 14 lines, 0 decisions, called from 2 places
-44. `SafeSetFieldValue` (class cSuggestion_mixin) - AppSrc\cRDCWinSuggestionMultiColumn.pkg, line 265 - 9 lines, 0 decisions, called from 2 places
-45. `ShowSuggestion` (class cShowSuggestion) - AppSrc\cRDCSuggestionsBaseClasses.pkg, line 122 - 8 lines, 0 decisions, called from 2 places
-46. `OnIdle` - AppSrc\Working.pkg, line 68 - 8 lines, 1 decision, no call found in the selected files
-47. `OnWindowsHook` (class cSuggestionHookKbd) - AppSrc\cRDCWinSuggestionMultiColumn.pkg, line 87 - 6 lines, 1 decision, no call found in the selected files
-48. `Define_cSuggestionControl_mixin` (class cSuggestionControl_mixin) - AppSrc\cRDCWinSuggestionMultiColumn.pkg, line 652 - 6 lines, 0 decisions, called from 2 places
-49. `Progress_Bar_Visible_State` - AppSrc\RDCStatusPanel.pkg, line 200 - 3 lines, 0 decisions, called from 2 places
-50. `Progress_Bar_Visible_State` - AppSrc\RDCStatusPanel.pkg, line 329 - 3 lines, 0 decisions, called from 2 places
-51. `OnSelectSuggestion` (class cRDCCJGridColumnSuggestion) - AppSrc\cRDCCJGridColumnSuggestion.pkg, line 264 - 9 lines, 0 decisions, called from 1 place
+1. `CrystalConnectionProperty` (class cCrystalDbAutoConnect) - AppSrc\cRDCCrystalDbAutoConnect.pkg, line 268 - 22 lines, 3 decisions, called from 4 places
+2. `Initialize_StatusPanel` - AppSrc\RDCStatpnl.pkg, line 194 - 20 lines, 2 decisions, called from 6 places
+3. `UpdateStatusBar` - AppSrc\RDCStatusPanel.pkg, line 410 - 9 lines, 1 decision, called from 8 places
+4. `OnInitializeReport` - AppSrc\cRDCCrystalDbAutoConnect.pkg, line 431 - 33 lines, 6 decisions, no call found in the selected files
+5. `CheckForCrystalRDC` (class cCrystalDbAutoConnect) - AppSrc\cRDCCrystalDbAutoConnect.pkg, line 322 - 19 lines, 2 decisions, called from 1 place
+6. `DoPercentageAdvanceBy` - AppSrc\Working.pkg, line 46 - 15 lines, 1 decision, called from 2 places
+7. `CheckCrystalEnvironment` (class cCrystalDbAutoConnect) - AppSrc\cRDCCrystalDbAutoConnect.pkg, line 304 - 10 lines, 2 decisions, called from 1 place
+8. `AddVersionInfo` (class cCrystalDbAutoConnect) - AppSrc\cRDCCrystalDbAutoConnect.pkg, line 370 - 29 lines, 4 decisions, no call found in the selected files
+9. `Crystal_ADO_Settings` (class cCrystalDbAutoConnect) - AppSrc\cRDCCrystalDbAutoConnect.pkg, line 240 - 17 lines, 1 decision, called from 1 place
+10. `CheckForCrystalCDO` (class cCrystalDbAutoConnect) - AppSrc\cRDCCrystalDbAutoConnect.pkg, line 348 - 14 lines, 1 decision, called from 1 place
+11. `EnableCancelButton` - AppSrc\RDCStatusPanel.pkg, line 348 - 6 lines, 1 decision, called from 1 place
+12. `SetStatusMsg` (class cCrystalDbAutoConnect) - AppSrc\cRDCCrystalDbAutoConnect.pkg, line 407 - 3 lines, 1 decision, called from 1 place
+13. `PopupStatusPanel` (class cCrystalDbAutoConnect) - AppSrc\cRDCCrystalDbAutoConnect.pkg, line 413 - 3 lines, 1 decision, called from 1 place
+14. `IsEnabled` - AppSrc\cRDCDbRichEditor.pkg, line 82 - 3 lines, 0 decisions, called from 8 places
+15. `EncodeString` - AppSrc\Base64Functions.pkg, line 64 - 26 lines, 1 decision, no call found in the selected files
+16. `DecodeString` - AppSrc\Base64Functions.pkg, line 93 - 23 lines, 1 decision, no call found in the selected files
+17. `Progress_Bar_Overall_Visible_State` - AppSrc\RDCStatusPanel.pkg, line 223 - 3 lines, 0 decisions, called from 4 places
+18. `Progress_Bar_Overall_Visible_State` - AppSrc\RDCStatusPanel.pkg, line 340 - 3 lines, 0 decisions, called from 4 places
+19. `CreateConnectionString` (class cCrystalDbAutoConnect) - AppSrc\cRDCCrystalDbAutoConnect.pkg, line 223 - 12 lines, 1 decision, no call found in the selected files
+20. `OnIdle` - AppSrc\Working.pkg, line 68 - 8 lines, 1 decision, no call found in the selected files
+21. `Progress_Bar_Visible_State` - AppSrc\RDCStatusPanel.pkg, line 200 - 3 lines, 0 decisions, called from 2 places
+22. `Progress_Bar_Visible_State` - AppSrc\RDCStatusPanel.pkg, line 329 - 3 lines, 0 decisions, called from 2 places
+23. `Reset_StatusPanel` - AppSrc\RDCStatusPanel.pkg, line 401 - 6 lines, 0 decisions, no call found in the selected files
+24. `piProgressBarSize` - AppSrc\Working.pkg, line 111 - 3 lines, 0 decisions, no call found in the selected files
 
 ## Methods that need more tests
 
@@ -94,11 +86,11 @@ add more tests, for each method:
 3. `OnCreateColumn` (class cCJGridColumnButton) - AppSrc\cRDCCJGridColumnButton.pkg, line 93 - 5 decisions, 4 tests call it - its tests: `DFUnitTests\oRDCCJGridColumnButton-Tests.pkg`
 4. `CheckCollatingSequence` (class cDatabaseFunctions) - AppSrc\cDataBaseFunctionsClass.pkg, line 75 - 5 decisions, 4 tests call it - its tests: `DFUnitTests\oDataBaseFunctionsClass-Tests.pkg`
 5. `IsProcessRunning` (class cRDCAsyncProcess) - AppSrc\cRDCAsyncProcess.pkg, line 150 - 2 decisions, 1 test calls it - its tests: `DFUnitTests\oRDCAsyncProcess-Tests.pkg`
-6. `Construct_Object` (class cDbGridContext_mnu) - AppSrc\cRDCDbCJGrid.pkg, line 159 - 6 decisions, no test calls it by name - the tests reach it only through other methods
-7. `Construct_Object` (class cGridContext_mnu) - AppSrc\cRDCCJSelectionGrid.pkg, line 149 - 4 decisions, no test calls it by name - the tests reach it only through other methods
-8. `CreateProcessWEf` - DFUnitTests\UnitTestProcesses.pkg, line 47 - 3 decisions, no test calls it by name - the tests reach it only through other methods
-9. `ColumnStringArray` (class cRDCCJGridColumnSuggestion) - AppSrc\cRDCCJGridColumnSuggestion.pkg, line 210 - 3 decisions, no test calls it by name - the tests reach it only through other methods
-10. `KillProcess` (class cRDCAsyncProcess) - AppSrc\cRDCAsyncProcess.pkg, line 204 - 3 decisions, no test calls it by name - the tests reach it only through other methods
+6. `SubReindexAllFiles` (class cDatabaseFunctions) - AppSrc\cDataBaseFunctionsClass.pkg, line 287 - 22 decisions, no test calls it by name - the tests reach it only through other methods
+7. `SubRestoreData` (class cDatabaseFunctions) - AppSrc\cDataBaseFunctionsClass.pkg, line 887 - 13 decisions, no test calls it by name - the tests reach it only through other methods
+8. `SubBackupData` (class cDatabaseFunctions) - AppSrc\cDataBaseFunctionsClass.pkg, line 776 - 12 decisions, no test calls it by name - the tests reach it only through other methods
+9. `Construct_Object` (class cDbGridContext_mnu) - AppSrc\cRDCDbCJGrid.pkg, line 159 - 6 decisions, no test calls it by name - the tests reach it only through other methods
+10. `Construct_Object` (class cGridContext_mnu) - AppSrc\cRDCCJSelectionGrid.pkg, line 149 - 4 decisions, no test calls it by name - the tests reach it only through other methods
 
 ## How to fill in a stub
 
@@ -139,11 +131,15 @@ add more tests, for each method:
     calls nothing: delete those two lines once the stub is filled in.
 11. `Use` only packages that declare classes and global methods. A package that declares objects (a view, a
     dialog, an `oX.pkg`) or needs the real program's globals adds them to the test program, or stops it compiling:
-    test such a method through its class, or leave its stub and say why.
+    test such a method through its class, or leave its stub and say why (rule 14).
 12. No `Panel`, view or dialog in a test, and no `Popup` or `Activate`: a window flashes up during the run, or
     waits for a click and stops it. A method that needs a parent window gets a `ModalPanel`, created and destroyed
     in the test, never paged.
 13. Always run the test program with `-c`: without it, it opens its window and waits.
+14. A stub you cannot fill in - it needs a change in the code under test (rule 5), or rule 11 or 12 stops it -
+    stays as it is: put `// Left: <why, in one line>` right above its `{ Published = True }`. DFUnitTestBuilder
+    shows the user that reason, and the user decides: change the code, or list the method as one no unit test can
+    run. Skip a stub that has a `// Left:` line already: it was left before, for that reason.
 
 ## DataFlex mistakes to avoid
 
@@ -166,7 +162,7 @@ An AI coding tool makes these again and again - each one costs a compile or a ru
   A double quote goes inside single quotes: `'say "hi"'`.
 - Error 98, `Invalid message`, means the object has no such method. The test program's application object is
   not the real program's: code under test that asks `ghoApplication` for something of the real program fails
-  this way. Test it on a stand-in object that has the method, or leave the stub and say why.
+  this way. Test it on a stand-in object that has the method, or leave the stub and say why (rule 14).
 - A test that needs records creates them in `Setup` and finds them by its own values - never by a record
   number or ID seen in the live data: the copy it runs on may not have it.
 - Never hand the code under test a file or folder that does not exist - or an empty name - unless you have read

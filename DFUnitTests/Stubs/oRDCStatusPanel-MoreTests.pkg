@@ -8,6 +8,7 @@ Use RDCStatusPanel.pkg
 
 Object oRDCStatusPanel_MoreTests is a cTestFixture
 
+    // Left: RDCStatusPanel.pkg declares an object, not a class; a Use of it makes that the test program's ghoStatusPanel (rule 11).
     { Published = True }
     Procedure Test_EnableCancelButton
         Handle hoSubject
@@ -27,6 +28,7 @@ Object oRDCStatusPanel_MoreTests is a cTestFixture
         Send Assert False "EnableCancelButton: TODO - check what it changed"
     End_Procedure
 
+    // Left: RDCStatusPanel.pkg declares an object, not a class; a Use of it makes that the test program's ghoStatusPanel (rule 11).
     { Published = True }
     Procedure Test_Progress_Bar_Overall_Visible_State
         Handle hoSubject
@@ -45,6 +47,7 @@ Object oRDCStatusPanel_MoreTests is a cTestFixture
         Send Assert (bResult = True) "Progress_Bar_Overall_Visible_State"   // TODO: True or False?
     End_Procedure
 
+    // Left: RDCStatusPanel.pkg declares an object, not a class; a Use of it makes that the test program's ghoStatusPanel (rule 11).
     { Published = True }
     Procedure Test_Progress_Bar_Overall_Visible_State_2
         Handle hoSubject

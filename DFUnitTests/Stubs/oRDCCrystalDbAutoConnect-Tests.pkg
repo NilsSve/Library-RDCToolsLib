@@ -10,6 +10,7 @@ Use cRDCCrystalDbAutoConnect.pkg
 
 Object oRDCCrystalDbAutoConnect_Tests is a cTestFixture
 
+    // Left: cRDCCrystalDbAutoConnect.pkg creates the object oCrystalDbAutoConnect (rule 11), and does not compile by itself: the struct tDLLVersion is not declared.
     { Published = True }
     Procedure Test_CrystalConnectionProperty
         Handle hoSubject

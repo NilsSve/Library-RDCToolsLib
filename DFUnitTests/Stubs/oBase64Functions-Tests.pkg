@@ -8,6 +8,7 @@ Use Base64Functions.pkg
 
 Object oBase64Functions_Tests is a cTestFixture
 
+    // Left: Base64Functions.pkg declares the object _oBase64Functions, and no class to test the method through (rule 11).
     { Published = True }
     Procedure Test_EncodeString
         Handle hoSubject
@@ -28,6 +29,7 @@ Object oBase64Functions_Tests is a cTestFixture
         Send AssertSAreEqual "" sResult "EncodeString"   // TODO: the expected value
     End_Procedure
 
+    // Left: Base64Functions.pkg declares the object _oBase64Functions, and no class to test the method through (rule 11).
     { Published = True }
     Procedure Test_DecodeString
         Handle hoSubject

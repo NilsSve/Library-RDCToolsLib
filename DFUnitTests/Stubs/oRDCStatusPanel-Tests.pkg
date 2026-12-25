@@ -9,6 +9,7 @@ Use RDCStatusPanel.pkg
 
 Object oRDCStatusPanel_Tests is a cTestFixture
 
+    // Left: RDCStatusPanel.pkg declares an object, not a class; a Use of it makes that the test program's ghoStatusPanel (rule 11).
     { Published = True }
     Procedure Test_UpdateStatusBar
         Handle hoSubject

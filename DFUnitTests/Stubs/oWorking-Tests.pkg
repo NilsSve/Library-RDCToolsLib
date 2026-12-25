@@ -9,6 +9,7 @@ Use Working.pkg
 
 Object oWorking_Tests is a cTestFixture
 
+    // Left: Working.pkg declares objects, a ToolPanel with a progress bar in it, and no class to test the method through (rule 11).
     { Published = True }
     Procedure Test_DoPercentageAdvanceBy
         Handle hoSubject

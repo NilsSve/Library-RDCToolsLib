@@ -388,7 +388,7 @@ Object Status_Panel is a cProcessStatusPanel
         End                   
         If (iSize2 <> 0) Begin
             Set Progress_Bar_Overall_Visible_State to True
-            Set piMaximumTot   to iSize 
+            Set piMaximumTot   to iSize2
             Set piAdvanceByTot to 1
         End
 

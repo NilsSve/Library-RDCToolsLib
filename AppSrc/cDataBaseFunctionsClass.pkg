@@ -765,11 +765,14 @@ Class cDatabaseFunctions is a cObject
 
     // Repair and reindex the named DataFlex data-table:
     Function RepairDataFlexTable String sTableName Returns Boolean
-        String sMode
+        String sMode sRepair
         Boolean bRepairComplete
 
         Move "0" to sMode   // 0=Reindex after repair.
         Call_Driver 0 "DATAFLEX" Function FLEX_REPAIR_FILE Callback 0 Passing  sTableName sMode 0 Result  bRepairComplete
+        // The driver's result is 0 whether the table was repaired or not: the state of the header tells.
+        Get RepairNeeded 0 sTableName to sRepair
+        Move (sRepair = "None") to bRepairComplete
         Function_Return bRepairComplete
     End_Function
 

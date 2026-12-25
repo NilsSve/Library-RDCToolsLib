@@ -8,6 +8,7 @@ Use cRDCCrystalDbAutoConnect.pkg
 
 Object oRDCCrystalDbAutoConnect_MoreTests2 is a cTestFixture
 
+    // Left: cRDCCrystalDbAutoConnect.pkg creates the object oCrystalDbAutoConnect (rule 11), and does not compile by itself: the struct tDLLVersion is not declared.
     { Published = True }
     Procedure Test_CheckForCrystalRDC
         Handle hoSubject
@@ -23,6 +24,7 @@ Object oRDCCrystalDbAutoConnect_MoreTests2 is a cTestFixture
         Send Destroy of hoSubject
     End_Procedure
 
+    // Left: cRDCCrystalDbAutoConnect.pkg creates the object oCrystalDbAutoConnect (rule 11), and does not compile by itself: the struct tDLLVersion is not declared.
     { Published = True }
     Procedure Test_CheckCrystalEnvironment
         Handle hoSubject
@@ -38,6 +40,7 @@ Object oRDCCrystalDbAutoConnect_MoreTests2 is a cTestFixture
         Send Destroy of hoSubject
     End_Procedure
 
+    // Left: cRDCCrystalDbAutoConnect.pkg creates the object oCrystalDbAutoConnect (rule 11), and does not compile by itself: the struct tDLLVersion is not declared.
     { Published = True }
     Procedure Test_AddVersionInfo
         Handle hoSubject
@@ -54,6 +57,7 @@ Object oRDCCrystalDbAutoConnect_MoreTests2 is a cTestFixture
         Send Destroy of hoSubject
     End_Procedure
 
+    // Left: cRDCCrystalDbAutoConnect.pkg creates the object oCrystalDbAutoConnect (rule 11), and does not compile by itself: the struct tDLLVersion is not declared.
     { Published = True }
     Procedure Test_Crystal_ADO_Settings
         Handle hoSubject
