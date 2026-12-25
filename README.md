@@ -35,6 +35,16 @@ buttons, splitter support, a tool panel docked as a CodeJock dialog bar that rem
 height (`cRDCCJToolPanel`) with the grid that shares its context menu (`cRDCCJToolPanelGrid`), and
 CodeJock menu items for changing colours, skins and text-edit options.
 
+## What is new in 1.0.26
+
+- Fixed: `RepairDataFlexTable` (class `cDatabaseFunctions`) always returned False, because the driver's
+  `FLEX_REPAIR_FILE` answer is 0 whether the repair worked or not. It now returns True when the table's header needs
+  no repair afterwards.
+- Fixed: `StartStatusPanel` in `RDCStatusPanel.pkg` gave the overall progress bar the per-file count as its maximum;
+  it now gets the overall count, its fourth argument.
+- More unit tests: `cDatabaseFunctions`, `cCheckBoxGrid`'s `RefreshGrid`, `cRDCCJGridColumnButton` and the splitter
+  container mixin.
+
 ## What is new in 1.0.25
 
 - `cRDCWinSuggestionMultiColumn.pkg` is removed. It was an edited copy of DataFlex's `WinSuggestion.pkg`, made before
