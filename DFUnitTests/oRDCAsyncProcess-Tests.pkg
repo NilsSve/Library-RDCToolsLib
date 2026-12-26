@@ -260,6 +260,32 @@ Object oRDCAsyncProcess_Tests is a cTestFixture
         Send AssertIAreEqual 0 (piAsyncInherit(Self)) "The program gets none of our handles."
     End_Procedure
 
+    // pbHiddenConsole: a console of its own, kept hidden, in place of none.
+    { Published = True }
+    Procedure Test_StartProcess_A_Hidden_Console
+        Boolean bVoid
+        tStartInfo tStartup
+
+        Set pbHiddenConsole of (phoAsyncSubject(Self)) to True
+        Get StartProcess of (phoAsyncSubject(Self)) "tool.exe" "" "." False to bVoid
+        Set pbHiddenConsole of (phoAsyncSubject(Self)) to False
+        Get ptAsyncStartup to tStartup
+        Send AssertIAreEqual SW_HIDE tStartup.wShowWindow "Its window is hidden."
+        Send AssertIAreEqual STARTF_USESHOWWINDOW tStartup.dwFlags "Windows is told to look at wShowWindow."
+        Send AssertIAreEqual CREATE_NEW_CONSOLE (pdwAsyncFlags(Self)) "A console of its own, not none."
+    End_Procedure
+
+    // A shown window: pbHiddenConsole changes nothing.
+    { Published = True }
+    Procedure Test_StartProcess_A_Hidden_Console_Only_When_Hidden
+        Boolean bVoid
+
+        Set pbHiddenConsole of (phoAsyncSubject(Self)) to True
+        Get StartProcess of (phoAsyncSubject(Self)) "tool.exe" "" "." True to bVoid
+        Set pbHiddenConsole of (phoAsyncSubject(Self)) to False
+        Send AssertIAreEqual 0 (pdwAsyncFlags(Self)) "A console program gets its console, as without it."
+    End_Procedure
+
     // The start is refused, so no window comes up in the test.
     { Published = True }
     Procedure Test_StartProcess_A_Window_That_Is_Shown

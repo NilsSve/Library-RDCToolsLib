@@ -35,6 +35,17 @@ buttons, splitter support, a tool panel docked as a CodeJock dialog bar that rem
 height (`cRDCCJToolPanel`) with the grid that shares its context menu (`cRDCCJToolPanelGrid`), and
 CodeJock menu items for changing colours, skins and text-edit options.
 
+## What is new in 1.0.27
+
+- New: `pbHiddenConsole` (class `cRDCAsyncProcess`). Set it to True, and a program started hidden gets a console
+  window of its own that is never shown, instead of no console at all. A windows program needs that when it writes
+  to a console and reads the text back, and the program that starts it has no console - DFUnitTestBuilder running a
+  test program, for instance.
+- Fixed: `KillProcess` (class `cRDCAsyncProcess`) lost the exit code it was given, because the taskkill that ends the
+  process always leaves exit code 1. `ProcessExitCode` now reports the code `KillProcess` was given.
+- More unit tests: `cRDCAsyncProcess`, `RDCCreateProcess`, `cRDCFontDialog`, `cRDCCJGridColumnSuggestion` and
+  `cDatabaseFunctions`.
+
 ## What is new in 1.0.26
 
 - Fixed: `RepairDataFlexTable` (class `cDatabaseFunctions`) always returned False, because the driver's

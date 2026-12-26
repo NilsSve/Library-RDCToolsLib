@@ -15,7 +15,8 @@
 //               whole process TREE (the launched process is often a cmd.exe wrapper); CleanUp
 //               closes the handles and MUST be sent once the process is done - it is idempotent.
 //               With bShowWindow False the child gets no console at all (CREATE_NO_WINDOW), the
-//               only thing that keeps a console child's window from showing.
+//               only thing that keeps a console child's window from showing. Set pbHiddenConsole
+//               to True to give it a console of its own that nobody sees instead (1.0.27).
 //
 //               Typical use:
 //                   Get StartProcess of oProc sCmd sParams sWorkDir False to bOK
@@ -61,6 +62,10 @@ End_Function
 #IFNDEF CREATE_NO_WINDOW
     Define CREATE_NO_WINDOW for |CI$08000000
 #ENDIF
+// A console of the child's own (pbHiddenConsole); with SW_HIDE its window is never shown.
+#IFNDEF CREATE_NEW_CONSOLE
+    Define CREATE_NEW_CONSOLE for |CI$00000010
+#ENDIF
 
 // GetProcessId(handle) -> the OS process id. KillProcess needs it to hand the whole process TREE to
 // taskkill: the launched process is often a shell wrapper (a cmd.exe redirecting a child's output), and
@@ -83,6 +88,12 @@ Class cRDCAsyncProcess is a cObject
         // itself always leaves exit code 1.
         Property Boolean pbKilled    False
         Property Integer piKilledExitCode 0
+        // With bShowWindow False: True gives the child a console window of its own that stays hidden
+        // (CREATE_NEW_CONSOLE), in place of no console at all (1.0.27). For a program that writes to a console
+        // and needs one to be there - a test program whose tests write to the console and read it back: a
+        // windows program started from a program that has no console has none to attach to. A console
+        // program writes into that console too, so it is no longer seen as running without one.
+        Property Boolean pbHiddenConsole False
     End_Procedure
 
     // Launches sCommand with sParams in sWorkDir and returns at once: True, with phProcess and phThread
@@ -129,7 +140,13 @@ Class cRDCAsyncProcess is a cObject
         Else Begin
             Move SW_HIDE             to StartInfo.wShowWindow
             // SW_HIDE alone leaves a console window for a console child; CREATE_NO_WINDOW suppresses it.
-            Move CREATE_NO_WINDOW    to iFlags
+            // pbHiddenConsole: a console of its own instead, which SW_HIDE keeps out of sight.
+            If (pbHiddenConsole(Self)) Begin
+                Move CREATE_NEW_CONSOLE to iFlags
+            End
+            Else Begin
+                Move CREATE_NO_WINDOW to iFlags
+            End
         End
 
         Move 0                        to ProcessInfo.hProcess
