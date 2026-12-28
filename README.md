@@ -35,6 +35,14 @@ buttons, splitter support, a tool panel docked as a CodeJock dialog bar that rem
 height (`cRDCCJToolPanel`) with the grid that shares its context menu (`cRDCCJToolPanelGrid`), and
 CodeJock menu items for changing colours, skins and text-edit options.
 
+## What is new in 1.0.28
+
+- Fixed: a combo form with a long list was slow to fill (classes `cRDCComboForm` and `cRDCDbComboForm`). With
+  `pbAutoListWidth` True, every `Combo_Add_Item` measured the width of every item already in the list, so a list of
+  166 items measured almost 14,000 texts, and the view stayed frozen for up to 16 seconds. The width is now worked out
+  once, when `Combo_Fill_List` is done - also when an object's own `Combo_Fill_List` does not forward. A list of 166
+  items now fills in a few milliseconds, at the same width.
+
 ## What is new in 1.0.27
 
 - New: `pbHiddenConsole` (class `cRDCAsyncProcess`). Set it to True, and a program started hidden gets a console

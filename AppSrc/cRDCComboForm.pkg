@@ -74,6 +74,9 @@ Class cRDCComboForm is a ComboForm
         Property Boolean pbEnabled True
         Set Label_Justification_Mode to JMode_Right
         Property Handle phoIdleHandler (Create(Self, RefClass(cComboFormIdleHandler)))
+        // True while the list is filled (Combo_Fill_List, combo_initialize_list): the list width is worked out once, after.
+        { Visibility=Private }
+        Property Boolean pbFillingList False
 
     End_Procedure
 
@@ -185,16 +188,39 @@ Class cRDCComboForm is a ComboForm
         Send DoSetListWidth
     End_Procedure
 
+    // SizeComboWidth measures every item, so it is not sent for each item while the list is filled: a list of n items
+    // would measure n*(n+1)/2 texts. A list of 166 currencies froze a view for 16 seconds at startup (2026-12-28).
+    // The width is worked out once, when the fill is done.
     Procedure Combo_Add_Item String sValue
         Forward Send Combo_Add_Item sValue
-        If (pbAutoListWidth(Self)) Begin
+        If (pbAutoListWidth(Self) and pbFillingList(Self) = False) Begin
             Send SizeComboWidth
         End
     End_Procedure
 
     Procedure Combo_Fill_List
+        Boolean bFilling
+        Get pbFillingList to bFilling
+        Set pbFillingList to True
         Forward Send Combo_Fill_List
-        If (pbAutoListWidth(Self)) Begin
+        Set pbFillingList to bFilling
+        If (pbAutoListWidth(Self) and bFilling = False) Begin
+            Send SizeComboWidth
+        End
+    End_Procedure
+
+    // DataFlex fills an empty list through combo_initialize_list. An object's own Combo_Fill_List that does not
+    // forward never reaches the class's one above, so the fill is marked here too.
+    { Visibility=Private }
+    Procedure Combo_Initialize_List
+        Boolean bFilling
+        Integer iCountBefore
+        Get pbFillingList to bFilling
+        Get Combo_Item_Count to iCountBefore
+        Set pbFillingList to True
+        Forward Send Combo_Initialize_List
+        Set pbFillingList to bFilling
+        If (pbAutoListWidth(Self) and bFilling = False and Combo_Item_Count(Self) <> iCountBefore) Begin
             Send SizeComboWidth
         End
     End_Procedure

@@ -13,7 +13,7 @@
         "icon": "RDC-Mark.svg",
         "license": "MIT",
         "licenseFile": "LICENSE",
-        "version": "1.0.27"
+        "version": "1.0.28"
     },
     "studio": {
         "DefaultFormHeight": 12
