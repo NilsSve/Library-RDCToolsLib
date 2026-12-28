@@ -463,4 +463,115 @@ Object oRDCSkinComboBoxCJMenuItem_MoreTests is a cTestFixture
         Send AssertSAreEqual "[-None,Do not use a skin,Do not use a skin][Office,b.skin,Silver.ini]" (LoadedSkins(Self)) "The list is as it was."
     End_Procedure
 
+    // *** SkinSort, the order SortArray asks for: GT, LT or EQ for the first skin against the second ***
+
+    // Its file and ini name come first: the name decides.
+    { Published = True }
+    Procedure Test_SkinSort_A_Later_Name_Comes_After
+        tSkinInformation First Second
+        Integer iResult
+
+        Move "Vista" to First.sName
+        Move "a.skin" to First.sSkinfile
+        Move "Black.ini" to First.sSkinIni
+        Move "Office" to Second.sName
+        Move "b.skin" to Second.sSkinfile
+        Move "Silver.ini" to Second.sSkinIni
+        Get SkinSort of (phoSkinLoadItem(Self)) First Second to iResult
+        Send AssertIAreEqual (GT) iResult "Vista comes after Office."
+    End_Procedure
+
+    // Its file and ini name come last: the name decides.
+    { Published = True }
+    Procedure Test_SkinSort_An_Earlier_Name_Comes_Before
+        tSkinInformation First Second
+        Integer iResult
+
+        Move "Office" to First.sName
+        Move "b.skin" to First.sSkinfile
+        Move "Silver.ini" to First.sSkinIni
+        Move "Vista" to Second.sName
+        Move "a.skin" to Second.sSkinfile
+        Move "Black.ini" to Second.sSkinIni
+        Get SkinSort of (phoSkinLoadItem(Self)) First Second to iResult
+        Send AssertIAreEqual (LT) iResult "Office comes before Vista."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_SkinSort_One_Name_A_Later_Ini_Comes_After
+        tSkinInformation First Second
+        Integer iResult
+
+        Move "Office" to First.sName
+        Move "a.skin" to First.sSkinfile
+        Move "Silver.ini" to First.sSkinIni
+        Move "Office" to Second.sName
+        Move "b.skin" to Second.sSkinfile
+        Move "Black.ini" to Second.sSkinIni
+        Get SkinSort of (phoSkinLoadItem(Self)) First Second to iResult
+        Send AssertIAreEqual (GT) iResult "Silver comes after Black."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_SkinSort_One_Name_An_Earlier_Ini_Comes_Before
+        tSkinInformation First Second
+        Integer iResult
+
+        Move "Office" to First.sName
+        Move "b.skin" to First.sSkinfile
+        Move "Black.ini" to First.sSkinIni
+        Move "Office" to Second.sName
+        Move "a.skin" to Second.sSkinfile
+        Move "Silver.ini" to Second.sSkinIni
+        Get SkinSort of (phoSkinLoadItem(Self)) First Second to iResult
+        Send AssertIAreEqual (LT) iResult "Black comes before Silver."
+    End_Procedure
+
+    // The file has no part in the order.
+    { Published = True }
+    Procedure Test_SkinSort_One_Name_And_Ini_Are_Equal
+        tSkinInformation First Second
+        Integer iResult
+
+        Move "Office" to First.sName
+        Move "b.skin" to First.sSkinfile
+        Move "Black.ini" to First.sSkinIni
+        Move "Office" to Second.sName
+        Move "a.skin" to Second.sSkinfile
+        Move "Black.ini" to Second.sSkinIni
+        Get SkinSort of (phoSkinLoadItem(Self)) First Second to iResult
+        Send AssertIAreEqual (EQ) iResult "The same name and ini name."
+    End_Procedure
+
+    // A skin file can have no ini name.
+    { Published = True }
+    Procedure Test_SkinSort_Without_An_Ini_Comes_Before
+        tSkinInformation First Second
+        Integer iResult
+
+        Move "Office" to First.sName
+        Move "b.skin" to First.sSkinfile
+        Move "" to First.sSkinIni
+        Move "Office" to Second.sName
+        Move "a.skin" to Second.sSkinfile
+        Move "Black.ini" to Second.sSkinIni
+        Get SkinSort of (phoSkinLoadItem(Self)) First Second to iResult
+        Send AssertIAreEqual (LT) iResult "The name alone comes first."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_SkinSort_Two_Empty_Ones_Are_Equal
+        tSkinInformation First Second
+        Integer iResult
+
+        Move "" to First.sName
+        Move "" to First.sSkinfile
+        Move "" to First.sSkinIni
+        Move "" to Second.sName
+        Move "" to Second.sSkinfile
+        Move "" to Second.sSkinIni
+        Get SkinSort of (phoSkinLoadItem(Self)) First Second to iResult
+        Send AssertIAreEqual (EQ) iResult "Nothing to tell them apart."
+    End_Procedure
+
 End_Object

@@ -12,25 +12,6 @@ riskiest methods no test calls. A stub declares the method's parameters, calls t
 - The stubs: `C:\Projects\DF20\Libraries\RDCToolsLib\DFUnitTests\Stubs\` - one `o<File>-Tests.pkg` per source file
 - The test program: `C:\Projects\DF20\Libraries\RDCToolsLib\AppSrc\UnitTests.src`
 
-## Found bugs - leave these failing
-
-Each of these tests shows a bug in the code under test, marked `// Shows a bug:`. It passes once the code is
-fixed: do not change the test, nor the code, to make it pass - unless the instruction you were started with asks
-you to fix the found bugs. Then, and only then, follow Fixing the found bugs below.
-
-- `Test_KillProcess_Reports_The_Code_It_Is_Given` (DFUnitTests\oRDCAsyncProcess-Tests.pkg, line 693) - taskkill gives the program exit code 1, not the iExitCode that KillProcess says it will report.
-
-### Fixing the found bugs - only when your instruction asks for it
-
-The user has agreed, in DFUnitTestBuilder, that the code under test is changed for these bugs - for them only.
-1. Read the test and the method it tests, its callers and its comments: be sure the code is wrong, not the test.
-2. Change the method under test: the smallest change that makes the test pass and keeps what its callers rely on.
-   Nothing else in the code under test: no tidying, no other method, no new behaviour.
-3. Do not change the test to make it pass. Once it passes, delete its `// Shows a bug:` line - nothing else in it.
-4. Compile and run the tests after each fix: every other test must still pass.
-5. A bug you are not sure of, or whose fix would change what other code relies on: leave it, and its mark, and
-   say why in your summary. In the summary, name each method you changed and what you changed in it.
-
 ## The methods, riskiest first
 
 Work from the top. Each method's stub is the procedure `Test_<method>` in the stub file of its source file.

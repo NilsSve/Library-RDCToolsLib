@@ -665,6 +665,71 @@ Object oRDCLaunchers_MoreTests is a cTestFixture
         Send Assert (pdwProcessId(Self) = 0) "And was not told of a process."
     End_Procedure
 
+    // *** GetExitCodeProcessEf, the stand-in for GetExitCodeProcess (UnitTestProcesses.pkg) ***
+
+    // This program asks for its own exit code: Windows says it is still running. 7 is what was in the variable before.
+    { Published = True }
+    Procedure Test_GetExitCodeProcessEf_Goes_On_To_Windows
+        DWord dwExitCode
+        Integer iResult
+
+        Move 7 to dwExitCode
+        Move 0 to giUnitTestExitCodeFails
+        Move (GetExitCodeProcessEf(UT_GetCurrentProcess(), AddressOf(dwExitCode))) to iResult
+        Send Assert (iResult <> 0) "Windows gave the exit code."
+        Send AssertIAreEqual STILL_ACTIVE dwExitCode "The answer of Windows."
+        Send AssertIAreEqual 0 giUnitTestExitCodeFails "No failure is waiting."
+    End_Procedure
+
+    // No failure asked for, and no process either: the refusal is Windows' own.
+    { Published = True }
+    Procedure Test_GetExitCodeProcessEf_Windows_Refuses
+        DWord dwExitCode
+        Integer iResult
+
+        Move 7 to dwExitCode
+        Move 0 to giUnitTestExitCodeFails
+        Move (GetExitCodeProcessEf(0, AddressOf(dwExitCode))) to iResult
+        Send AssertIAreEqual 0 iResult "There is no such process."
+        Send AssertIAreEqual 7 dwExitCode "No exit code was given."
+        Send AssertIAreEqual 0 giUnitTestExitCodeFails "The counter does not go below zero."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_GetExitCodeProcessEf_One_Fails_The_Next_Call_Only
+        DWord dwFirst dwSecond
+        Integer iFirst iSecond
+
+        Move 7 to dwFirst
+        Move 7 to dwSecond
+        Move 1 to giUnitTestExitCodeFails
+        Move (GetExitCodeProcessEf(UT_GetCurrentProcess(), AddressOf(dwFirst))) to iFirst
+        Move (GetExitCodeProcessEf(UT_GetCurrentProcess(), AddressOf(dwSecond))) to iSecond
+        Send AssertIAreEqual 0 iFirst "The next call fails."
+        Send AssertIAreEqual 7 dwFirst "Windows was not asked."
+        Send Assert (iSecond <> 0) "The one after it does not."
+        Send AssertIAreEqual STILL_ACTIVE dwSecond "It is answered by Windows again."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_GetExitCodeProcessEf_Two_Fails_The_Second_Call
+        DWord dwFirst dwSecond
+        Integer iFirst iSecond iLeft
+
+        Move 7 to dwFirst
+        Move 7 to dwSecond
+        Move 2 to giUnitTestExitCodeFails
+        Move (GetExitCodeProcessEf(UT_GetCurrentProcess(), AddressOf(dwFirst))) to iFirst
+        Move giUnitTestExitCodeFails to iLeft
+        Move (GetExitCodeProcessEf(UT_GetCurrentProcess(), AddressOf(dwSecond))) to iSecond
+        Send Assert (iFirst <> 0) "The first call goes on to Windows."
+        Send AssertIAreEqual STILL_ACTIVE dwFirst "And gets its answer."
+        Send AssertIAreEqual 1 iLeft "It is counted."
+        Send AssertIAreEqual 0 iSecond "The second call fails."
+        Send AssertIAreEqual 7 dwSecond "Windows was not asked."
+        Send AssertIAreEqual 0 giUnitTestExitCodeFails "No failure is left."
+    End_Procedure
+
     // *** gStartProgram ***
 
     // What it asks Windows for. No program starts: the stand-in for CreateProcessW says no.

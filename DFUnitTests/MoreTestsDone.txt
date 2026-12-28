@@ -34,3 +34,5 @@ oncreatecolumn    // no test added in 2 rounds of Add more tests
 subreindexallfiles    // no test added in 2 rounds of Add more tests
 subrestoredata    // no test added in 2 rounds of Add more tests
 subbackupdata    // no test added in 2 rounds of Add more tests
+getexitcodeprocessef
+skinsort
